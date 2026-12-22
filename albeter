@@ -966,12 +966,14 @@ function risicoKleurVoorScore(score){return score>=2?'#D94343':score>=1.1?'#F39A
 function berekenRisicoPerLijn(){
  const scores=new Map();
  for(const melding of actieveMeldingen){
-  if(!melding.route_id||melding.route_id==='all'||!melding.stop_id)continue;
+  if(!melding.route_id||!melding.stop_id)continue;
   const status=meldingStatus(meldingTijd(melding));if(status==='weg')continue;
   let gewicht=(melding.status==='approved'?1:0.7)*(status==='vers'?1:0.4);
   if(Number(melding.gone_count||0)>Number(melding.still_count||0))gewicht*=0.2;
   else gewicht*=Math.min(1.5,1+Number(melding.still_count||0)*0.15);
-  scores.set(melding.route_id,(scores.get(melding.route_id)||0)+gewicht);
+  const halte=melding.route_id==='all'?mapStops.find(s=>String(s.stop_id)===String(melding.stop_id)):null;
+  const ids=melding.route_id==='all'?String(halte?.route_ids||'').split(',').filter(Boolean):[melding.route_id];
+  for(const rid of ids)scores.set(rid,(scores.get(rid)||0)+gewicht);
  }
  return scores;
 }
