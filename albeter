@@ -961,11 +961,27 @@ function openLijnKiezer(){
  if(!isGsm())zoek.focus();
 }
 let mapDisplayMode='lines';
+// Recente meldingen verhogen het risico; bevestigde meldingen tellen zwaarder.
+function risicoKleurVoorScore(score){return score>=2?'#D94343':score>=1.1?'#F39A38':score>=0.35?'#E5C84B':'#2EAD62';}
+function berekenRisicoPerLijn(){
+ const scores=new Map();
+ for(const melding of actieveMeldingen){
+  if(!melding.route_id||melding.route_id==='all'||!melding.stop_id)continue;
+  const status=meldingStatus(meldingTijd(melding));if(status==='weg')continue;
+  let gewicht=(melding.status==='approved'?1:0.7)*(status==='vers'?1:0.4);
+  if(Number(melding.gone_count||0)>Number(melding.still_count||0))gewicht*=0.2;
+  else gewicht*=Math.min(1.5,1+Number(melding.still_count||0)*0.15);
+  scores.set(melding.route_id,(scores.get(melding.route_id)||0)+gewicht);
+ }
+ return scores;
+}
+function kleurVoorLijnIds(ids,scores){let hoogste=0;for(const id of ids)hoogste=Math.max(hoogste,scores.get(id)||0);return risicoKleurVoorScore(hoogste);}
 function setMapDisplayMode(next){
  mapDisplayMode=next==='risk'?'risk':'lines';
  $('linesModeButton').classList.toggle('active',mapDisplayMode==='lines');$('riskModeButton').classList.toggle('active',mapDisplayMode==='risk');
  $('linesModeButton').setAttribute('aria-pressed',String(mapDisplayMode==='lines'));$('riskModeButton').setAttribute('aria-pressed',String(mapDisplayMode==='risk'));
- if(map&&map.getLayer('golem-lijnen')){map.setPaintProperty('golem-lijnen','line-color',mapDisplayMode==='risk'?'#38a66a':['get','kleur']);map.setPaintProperty('golem-lijn-namen','text-color',mapDisplayMode==='risk'?'#38a66a':['get','kleur']);}
+ if(map&&map.getLayer('golem-net'))map.setPaintProperty('golem-net','line-color',mapDisplayMode==='risk'?['get','risicoKleur']:(document.documentElement.dataset.theme==='dark'?'#45413D':'#77716A'));
+ if(map&&map.getLayer('golem-lijnen')){map.setPaintProperty('golem-lijnen','line-color',['get','kleur']);map.setPaintProperty('golem-lijn-namen','text-color',['get','kleur']);}
  if(map&&map.getLayer('golem-melding')){map.setPaintProperty('golem-melding','line-color',['match',['get','soort'],'rood',mapDisplayMode==='risk'?'#e12626':'#e53935','geel',mapDisplayMode==='risk'?'#f2b632':'#f5c400','#929292']);}
  if(map&&map.getLayer('golem-melding-gloed'))map.setPaintProperty('golem-melding-gloed','line-color',mapDisplayMode==='risk'?'#f08b82':'#e53935');
 }
@@ -1165,7 +1181,7 @@ function pasLijnStijlToe(){
  const strook=(w,max)=>['min',w,['/',max,['get','n']]];
  const perZoom=f=>['interpolate',['linear'],['zoom']].concat(...LIJN_STROKEN.map(([z,w,max])=>[z,f(strook(w,max),w)]));
  const offset=perZoom(s=>['*',['get','c'],s]);
- map.setPaintProperty('golem-net','line-color',donker?'#45413D':'#77716A');
+ map.setPaintProperty('golem-net','line-color',mapDisplayMode==='risk'?['get','risicoKleur']:(donker?'#45413D':'#77716A'));
   map.setPaintProperty('golem-net','line-opacity',1);
   map.setPaintProperty('golem-net','line-width',['interpolate',['linear'],['zoom'],11,2.5,14,5,17,8]);
  for(const id of ['golem-lijnen','golem-lijnen-rand'])map.setPaintProperty(id,'line-offset',offset);
@@ -1240,7 +1256,7 @@ async function tekenLijnen(){
  const tegels=[...inBeeld,...extra];let volgende=0;
  await Promise.all(Array.from({length:Math.min(6,tegels.length)},async()=>{while(volgende<tegels.length){await laadTegel(tegels[volgende++]);}}));
  if(versie!==lijnVersie||!map.getSource('golem-lijnen'))return;
- const bekend=new Set(allRoutes.map(r=>r.route_id)),net=[],stukken=[],lijnLabelKandidaten=new Map();
+ const bekend=new Set(allRoutes.map(r=>r.route_id)),net=[],stukken=[],lijnLabelKandidaten=new Map(),routeRisicos=berekenRisicoPerLijn();
  for(const k of tegels){
   for(const st of lijnTegels.get(k)||[]){
    const rids=st.r.map(ri=>idx.routes[ri]).filter(rid=>rid&&bekend.has(rid)&&idx.lijnen[rid]);
@@ -1250,13 +1266,13 @@ async function tekenLijnen(){
     const route=routeById.get(rid),info=idx.lijnen[rid];if(!route||!info)continue;
     const label=String(route.route_short_name||route.route_long_name||'').trim();if(!label)continue;
     let lengte=0;for(let ci=1;ci<st.c.length;ci++)lengte+=Math.hypot((st.c[ci][0]-st.c[ci-1][0])*111320*Math.cos(st.c[ci][1]*Math.PI/180),(st.c[ci][1]-st.c[ci-1][1])*110574);
-    const oud=lijnLabelKandidaten.get(rid);if(!oud||lengte>oud.lengte){const kleur=lijnKleur(idx.groepen[info.g]||info);lijnLabelKandidaten.set(rid,{label,kleur,coords:st.c,lengte});}
+    const oud=lijnLabelKandidaten.get(rid);if(!oud||lengte>oud.lengte){const kleur=mapDisplayMode==='risk'?risicoKleurVoorScore(routeRisicos.get(rid)||0):lijnKleur(idx.groepen[info.g]||info);lijnLabelKandidaten.set(rid,{label,kleur,coords:st.c,lengte});}
    }
-   if(inBeeld.has(k))net.push({type:'Feature',properties:{ids:'|'+rids.join('|')+'|'},geometry:{type:'LineString',coordinates:st.c}});
+   if(inBeeld.has(k))net.push({type:'Feature',properties:{ids:'|'+rids.join('|')+'|',risicoKleur:kleurVoorLijnIds(rids,routeRisicos)},geometry:{type:'LineString',coordinates:st.c}});
    const strips=new Map();
    for(const rid of rids){
     const soort=focus.get(rid);if(!soort)continue;
-    const info=idx.lijnen[rid],donker=document.documentElement.dataset.theme==='dark',kleur=soort==='tijdelijk'?(donker?'#A6A19A':'#292929'):lijnKleur(idx.groepen[info.g]||info),sleutel=soort==='tijdelijk'?'gedeeld-'+kleur:kleur;
+    const info=idx.lijnen[rid],donker=document.documentElement.dataset.theme==='dark',kleur=soort==='tijdelijk'?(donker?'#A6A19A':'#292929'):(mapDisplayMode==='risk'?risicoKleurVoorScore(routeRisicos.get(rid)||0):lijnKleur(idx.groepen[info.g]||info)),sleutel=soort==='tijdelijk'?'gedeeld-'+kleur:kleur;
     if(!strips.has(sleutel))strips.set(sleutel,{kleur,ids:[],orde:info.g,sk:soort==='kies'?10:0});
     const x=strips.get(sleutel);x.ids.push(rid);x.orde=Math.min(x.orde,info.g);
    }
