@@ -404,6 +404,15 @@ header{position:fixed;top:14px;left:16px;right:16px;width:auto;height:66px;paddi
 
 .map-icon-button{display:flex;align-items:center;justify-content:center;line-height:0}
 .map-icon-button img{display:block;flex:0 0 23px;width:23px;height:23px;margin:0;object-fit:contain;pointer-events:none}
+
+/* Zoekbalk: icoon en invoertekst altijd netjes uit elkaar */
+#mapSearchDock .halte-zoek{position:relative;width:100%;min-width:0}
+#mapSearchDock input{box-sizing:border-box;width:100%;min-width:0;padding-left:49px!important;padding-right:14px!important}
+#mapSearchDock .halte-zoek-icoon{position:absolute;left:16px!important;right:auto!important;top:50%!important;transform:translateY(-50%)!important;font-size:22px!important;line-height:1;z-index:2}
+@media(max-width:700px){
+ #mapSearchDock input{padding-left:43px!important;padding-right:10px!important}
+ #mapSearchDock .halte-zoek-icoon{left:13px!important;font-size:21px!important}
+}
 </style>
 </head>
 <body>
