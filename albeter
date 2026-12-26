@@ -604,7 +604,25 @@ function applyOostendeMask(){
   const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
   ctx.fillStyle=kleur;
   ctx.fill('evenodd');
+ }
+ function applyMapTone(){
+ if(!map)return;
+ map.getCanvas().style.filter=document.documentElement.dataset.theme==='dark'
+  ?'brightness(.98) contrast(1.03)'
+  :'none';
 }
+function applyTheme(theme){
+ theme=theme==='dark'?'dark':'light';
+ document.documentElement.dataset.theme=theme;
+ const themeColor=document.querySelector('meta[name="theme-color"]');
+ if(themeColor)themeColor.content=theme==='light'?'#f1e2c6':'#211d19';
+ const logo=$('brandLogo');
+ if(logo)logo.src=theme==='dark'?'https://raw.githubusercontent.com/eueclipseglasses-max/eclipseglasses-assets/main/DEGOLEMDONKER.png':'https://raw.githubusercontent.com/eueclipseglasses-max/eclipseglasses-assets/main/DEGOLEMLICHT-Photoroom.png';
+ const themeButton=$('themeButton');if(themeButton){themeButton.textContent=theme==='dark'?'☀':'☾';themeButton.title=theme==='dark'?'Lichte modus':'Donkere modus';themeButton.setAttribute('aria-label',theme==='dark'?'Schakel naar lichte modus':'Schakel naar donkere modus');}
+ if(map){
+  const styleUrl=theme==='light'?'https://tiles.openfreemap.org/styles/positron':'https://tiles.openfreemap.org/styles/dark';
+  stijlKlaar=false;map.setStyle(styleUrl);
+ }
  try{localStorage.setItem('radar-theme',theme);}catch(e){}
 }
 function toggleTheme(){applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');}
