@@ -594,6 +594,8 @@ function applyOostendeMask(){
  const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
  if(!map.getLayer('golem-oostende-mask'))map.addLayer({id:'golem-oostende-mask',type:'fill',source:'golem-oostende-mask',paint:{'fill-color':kleur,'fill-opacity':1,'fill-antialias':false}});
  else map.setPaintProperty('golem-oostende-mask','fill-color',kleur);
+ // De afdeklaag moet altijd boven alle kaartlagen blijven liggen.
+ if(map.getLayer('golem-oostende-mask'))map.moveLayer('golem-oostende-mask');
 }
 function applyMapTone(){
  if(!map)return;
@@ -893,7 +895,7 @@ function syncStopNameLayer(){
  if(!map||!map.isStyleLoaded())return;
  zorgVoorHalteNamen();
  const source=map.getSource('golem-halte-namen');if(!source)return;
- const features=mapStops.filter(stop=>stopMatchesTransportFilter(stop)&&(!onlyReportedStops||activeReportStopIds.has(String(stop.stop_id)))).map(stop=>{
+ const features=mapStops.filter(stop=>isInSelectedCity(stop.stop_lat,stop.stop_lon)&&stopMatchesTransportFilter(stop)&&(!onlyReportedStops||activeReportStopIds.has(String(stop.stop_id)))).map(stop=>{
   const id=String(stop.stop_id),reported=activeReportStopIds.has(id);
   return {type:'Feature',geometry:{type:'Point',coordinates:[Number(stop.stop_lon),Number(stop.stop_lat)]},properties:{id,name:String(stop.stop_name||''),reported,opacity:reported?stopReportOpacity(id):1}};
  });
@@ -1433,7 +1435,7 @@ function renderStopDots(){
   // Panning therefore moves the cluster with the map without changing its membership.
   const cell=0.04*Math.pow(2,9-zoom),groups=new Map();
   for(const s of mapStops){
-   if(!stopMatchesTransportFilter(s))continue;
+   if(!isInSelectedCity(s.stop_lat,s.stop_lon)||!stopMatchesTransportFilter(s))continue;
    const red=activeReportStopIds.has(String(s.stop_id));if(onlyReportedStops&&!red)continue;
    const lng=Number(s.stop_lon),lat=Number(s.stop_lat),key=Math.floor(lng/cell)+':'+Math.floor(lat/cell);
    if(!groups.has(key))groups.set(key,[]);
@@ -1452,7 +1454,7 @@ function renderStopDots(){
  }else{
   const bounds=map.getBounds();
   for(const s of mapStops){
-   if(!stopMatchesTransportFilter(s))continue;
+   if(!isInSelectedCity(s.stop_lat,s.stop_lon)||!stopMatchesTransportFilter(s))continue;
    const red=activeReportStopIds.has(String(s.stop_id));if(onlyReportedStops&&!red)continue;
    const lng=Number(s.stop_lon),lat=Number(s.stop_lat);if(!bounds.contains([lng,lat]))continue;
    const p=map.project([lng,lat]);if(p.x< -8||p.y< -8||p.x>box.width+8||p.y>box.height+8)continue;
