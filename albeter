@@ -712,7 +712,9 @@ function initMap(){
  map.on('load',()=>{$('mapLoading')?.remove();clusterZoomLevel=Math.floor(map.getZoom());loadMapStops().catch(err=>showMapError(err.error||err));});map.on('style.load',()=>{stijlKlaar=true;kaartKleuren();zorgVoorHalteNamen();syncStopNameLayer();addRouteLinesToMap();applyMapTone();applyOostendeMask();drawStopDots();});map.on('error',e=>{if(!map.loaded())showMapError(e.error||e);});
  map.on('render',applyOostendeMask);map.on('move',()=>{drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{drawStopDots();updateStopSearchOptions();applyOostendeMask();});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
+ const coordinateDisplay=document.createElement('div');coordinateDisplay.id='mapCoordinates';coordinateDisplay.textContent='Klik op de kaart om coördinaten te zien';coordinateDisplay.style.cssText='position:absolute;left:10px;bottom:10px;z-index:20;max-width:calc(100% - 20px);padding:7px 10px;border:1px solid #d5d5d5;border-radius:6px;background:rgba(255,255,255,.96);color:#1b1715;font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;';$('map').appendChild(coordinateDisplay);
  map.on('click',e=>{
+   coordinateDisplay.textContent='Coördinaten (lat, lon): '+e.lngLat.lat.toFixed(6)+', '+e.lngLat.lng.toFixed(6);
    // De risicolaag is uitsluitend een visuele weergave: klikken selecteert niets.
    if(mapDisplayMode==='risk')return;
    handleStopDotClick(e);
