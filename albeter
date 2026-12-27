@@ -1586,6 +1586,9 @@ function renderStopDots(){
    for(const indices of perNaam.values()){
     const over=indices.filter(i=>!gebruikt.has(i));
     for(const i of over){
+     // De lijst 'over' is een momentopname: sla indices over die eerder
+     // in dezezelfde lus al aan een groep zijn toegevoegd.
+     if(gebruikt.has(i))continue;
      const a=zichtbaar[i],leden=[i];gebruikt.add(i);
      for(const j of over){
       if(gebruikt.has(j))continue;
