@@ -586,7 +586,7 @@ function kaartKleuren(){
  }
 }
 function applyOostendeMask(){
-  if(!map||!oostendeMaskCanvas||selectedCity!=='oostende')return;
+  if(!map||!oostendeMaskCanvas||selectedCity!=='oostende'||!map.isStyleLoaded())return;
   const box=$('map').getBoundingClientRect(),dpr=window.devicePixelRatio||1;
   const width=Math.max(1,Math.round(box.width*dpr)),height=Math.max(1,Math.round(box.height*dpr));
   if(oostendeMaskCanvas.width!==width||oostendeMaskCanvas.height!==height){
@@ -605,8 +605,34 @@ function applyOostendeMask(){
   const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
   ctx.fillStyle=kleur;
   ctx.fill('evenodd');
- }
- function applyMapTone(){
+
+  // Laat uitsluitend water door de stadsgrens heen zichtbaar blijven.
+  // Land buiten de grens blijft afgedekt.
+  const waterLayers=(map.getStyle().layers||[]).filter(l=>l.type==='fill'&&l['source-layer']==='water').map(l=>l.id);
+  if(!waterLayers.length)return;
+  const water=map.queryRenderedFeatures({layers:waterLayers});
+  ctx.save();
+  ctx.globalCompositeOperation='destination-out';
+  for(const feature of water){
+   const g=feature.geometry;
+   if(!g||!g.coordinates)continue;
+   const polygons=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+   for(const polygon of polygons){
+    ctx.beginPath();
+    for(const ring of polygon){
+     if(!Array.isArray(ring)||ring.length<3)continue;
+     ring.forEach((coord,index)=>{
+      const p=map.project(coord);
+      if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+     });
+     ctx.closePath();
+    }
+    ctx.fill('evenodd');
+   }
+  }
+  ctx.restore();
+}
+function applyMapTone(){
  if(!map)return;
  map.getCanvas().style.filter=document.documentElement.dataset.theme==='dark'
   ?'brightness(.98) contrast(1.03)'
