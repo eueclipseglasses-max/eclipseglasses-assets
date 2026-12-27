@@ -64,7 +64,7 @@ h2,h3{margin-top:0}
 .stat strong{display:block;font-size:27px;margin-top:10px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px}
 #map{height:590px;border-radius:9px;background:var(--map-bg);z-index:1;border:1px solid var(--border);position:relative;overflow:hidden}
-.stop-dot-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.stop-dot-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
 .oostende-mask-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 #map .maplibregl-popup{z-index:1000!important}
 .map-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
@@ -585,6 +585,11 @@ function kaartKleuren(){
   }catch(e){console.warn('Kaartkleuren:',e);}
  }
 }
+let oostendeMaskFrame=0;
+function scheduleOostendeMask(){
+ if(oostendeMaskFrame)return;
+ oostendeMaskFrame=requestAnimationFrame(()=>{oostendeMaskFrame=0;applyOostendeMask();});
+}
 function applyOostendeMask(){
   if(!map||!oostendeMaskCanvas||selectedCity!=='oostende'||!map.isStyleLoaded())return;
   const box=$('map').getBoundingClientRect(),dpr=window.devicePixelRatio||1;
@@ -794,7 +799,7 @@ function initMap(){
  map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
  stopDotCanvas=document.createElement('canvas');stopDotCanvas.className='stop-dot-overlay';stopDotCanvas.setAttribute('aria-hidden','true');$('map').appendChild(stopDotCanvas);oostendeMaskCanvas=document.createElement('canvas');oostendeMaskCanvas.className='oostende-mask-overlay';oostendeMaskCanvas.setAttribute('aria-hidden','true');$('map').appendChild(oostendeMaskCanvas);
  map.on('load',()=>{$('mapLoading')?.remove();clusterZoomLevel=Math.floor(map.getZoom());loadMapStops().catch(err=>showMapError(err.error||err));});map.on('style.load',()=>{stijlKlaar=true;kaartKleuren();zorgVoorHalteNamen();syncStopNameLayer();addRouteLinesToMap();applyMapTone();applyOostendeMask();drawStopDots();});map.on('error',e=>{if(!map.loaded())showMapError(e.error||e);});
- map.on('render',applyOostendeMask);map.on('move',()=>{drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{drawStopDots();updateStopSearchOptions();applyOostendeMask();});
+ map.on('move',()=>{drawStopDots();updateStopSearchOptions();scheduleOostendeMask();});map.on('moveend',applyOostendeMask);map.on('resize',()=>{drawStopDots();updateStopSearchOptions();scheduleOostendeMask();});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
  const coordinateDisplay=document.createElement('button');coordinateDisplay.type='button';coordinateDisplay.id='mapCoordinates';coordinateDisplay.textContent='Klik op de kaart om coördinaten te zien';coordinateDisplay.title='Klik om de coördinaten te kopiëren';coordinateDisplay.setAttribute('aria-label','Klik op de kaart om coördinaten te zien; klik hier om ze te kopiëren');coordinateDisplay.style.cssText='position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 24px);padding:7px 10px;border:1px solid #d5d5d5;border-radius:6px;background:rgba(255,255,255,.97);color:#1b1715;font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;text-align:center';$('map').appendChild(coordinateDisplay);
  let laatsteCoordinaten='';
