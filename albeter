@@ -1575,11 +1575,11 @@ function renderStopDots(){
     drawStopDot(ctx,p.x,p.y,red?halteStraal()+1.8:halteStraal(),red?reportMarkerColor(d.stop.stop_id,d.stop):stopDotColor(d.stop,false),red?stopReportOpacity(d.stop.stop_id):1,vers);
     screenStopDots.push({x:p.x,y:p.y,stop:d.stop});continue;
    }
-   const aged=group.filter(d=>d.red).every(d=>!halteIsVers(d.stop.stop_id)),tram=tramCount>group.length/2;
-   if(group.some(d=>d.red&&halteIsVers(d.stop.stop_id)))pulsZichtbaar=true;
-   ctx.save();ctx.globalAlpha=opacity;ctx.beginPath();ctx.arc(p.x,p.y,Math.min(10,halteStraal()+2.5),0,Math.PI*2);
-   ctx.fillStyle=red?(aged?'#929292':'#c93232'):(tram?'#8b5cf6':'#f5c400');ctx.fill();
-   ctx.lineWidth=1.5;ctx.strokeStyle=document.documentElement.dataset.theme==='dark'?'#080a0d':'#fff';ctx.stroke();ctx.restore();
+   // Eén samengevoegde halte gebruikt exact dezelfde markerstijl als een gewone halte.
+   // Alleen de positie verandert: het gemiddelde van beide haltecoördinaten.
+   const marker=group.find(d=>d.red)||group[0],markerRed=!!marker.red;
+   const vers=markerRed&&halteIsVers(marker.stop.stop_id);if(vers)pulsZichtbaar=true;
+   drawStopDot(ctx,p.x,p.y,markerRed?halteStraal()+1.8:halteStraal(),markerRed?reportMarkerColor(marker.stop.stop_id,marker.stop):stopDotColor(marker.stop,false),markerRed?stopReportOpacity(marker.stop.stop_id):1,vers);
    screenStopDots.push({x:p.x,y:p.y,sameNameGroup:group.map(d=>d.stop)});
   }
  }
