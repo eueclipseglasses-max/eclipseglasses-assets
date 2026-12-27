@@ -549,7 +549,7 @@ header{position:fixed;top:14px;left:16px;right:16px;width:auto;height:66px;paddi
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 const REPORT_LIFETIME_HOURS=1;
-let mode='login', map;
+let mode='login', map, gebruikerIngelogd=false;
 const CITY_MIN_REPORTERS=20;
 const CITY_DATA=[{id:"oostende",name:"Oostende",lat:51.2300,lon:2.9180,radius:12},{id:"brugge",name:"Brugge",lat:51.2093,lon:3.2247,radius:20},{id:"gent",name:"Gent",lat:51.0543,lon:3.7174,radius:23},{id:"antwerpen",name:"Antwerpen",lat:51.2194,lon:4.4025,radius:25}];
 let cityStats=[],selectedCity=null,detectedCityId=null;
@@ -653,8 +653,8 @@ $('authForm').addEventListener('submit',async e=>{
   await startApp();
  }catch(err){$('authMessage').textContent=err.message;}
 });
-async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'});}catch{} await startPublicApp();}
-function authAction(){if($('mapLoginButton').title==='Uitloggen')logout();else openAuth();}
+async function logout(){if(!window.confirm('Wil je uitloggen bij De Golem?'))return;const knop=$('mapLoginButton');if(knop)knop.disabled=true;try{await api('/api/auth/logout',{method:'POST',body:'{}'});gebruikerIngelogd=false;await startPublicApp();window.alert('Je bent uitgelogd.');}catch(error){window.alert('Uitloggen is niet gelukt: '+error.message);}finally{if(knop)knop.disabled=false;}}
+function authAction(){if(gebruikerIngelogd)logout();else openAuth();}
 function openAuth(){$('appScreen').classList.add('hidden');$('authScreen').classList.remove('hidden');$('authButton')?.classList.add('hidden');setMode('login');}
 function showPublicDashboard(){startPublicApp();}
 function showMapError(error){const el=$('map');if(!el||el.querySelector('.map-error'))return;el.insertAdjacentHTML('beforeend','<div class="map-error" style="position:absolute;inset:0;z-index:20;display:grid;place-content:center;text-align:center;padding:24px;background:var(--panel);color:var(--text)"><strong>Kon de kaart niet laden.</strong><p>Controleer je verbinding en probeer opnieuw.</p><button type="button" onclick="location.reload()">Opnieuw proberen</button></div>');console.error('Kaart:',error);}
@@ -677,11 +677,11 @@ async function initCityGate(){
  try{localStorage.setItem('degolem_city','oostende');}catch(e){}
  await startPublicApp();
  const existing=await api('/api/me').catch(()=>null);
- if(existing?.user){$('authButton')?.classList.remove('hidden');if($('authButton'))$('authButton').textContent='Uitloggen';$('userRole').textContent=existing.user.role==='admin'?'Beheerder':'Gebruiker';if(existing.user.role==='admin'){$('adminPanel')?.classList.remove('hidden');await loadPending().catch(()=>{});}}
+ if(existing?.user){gebruikerIngelogd=true;$('mapLoginButton').title='Uitloggen';$('mapLoginButton').setAttribute('aria-label','Uitloggen');$('authButton')?.classList.remove('hidden');if($('authButton'))$('authButton').textContent='Uitloggen';$('userRole').textContent=existing.user.role==='admin'?'Beheerder':'Gebruiker';if(existing.user.role==='admin'){$('adminPanel')?.classList.remove('hidden');await loadPending().catch(()=>{});}}
  }
 function selectInterestCity(id){selectedInterestCity=id;const c=cityById(id);$('cityInterestButton').disabled=!c;$('cityInterestButton').textContent='Zet '+(c?.name||'mijn stad')+' vooruit';}
 async function requestCityInterest(){if(!selectedInterestCity)return;$('cityInterestButton').disabled=true;$('cityStatus').textContent='Je interesse wordt geregistreerd…';try{const result=await api('/api/cities/interest',{method:'POST',body:JSON.stringify({city_id:selectedInterestCity})});$('cityStatus').textContent='Bedankt! '+result.interestCount+' mensen willen deze stad erbij.';$('cityInterestButton').textContent='Interesse geregistreerd';}catch(e){$('cityStatus').textContent=e.message;$('cityInterestButton').disabled=false;}}
-async function enterCity(id,remember=true){const c=cityById(id);if(!c||!c.available){$('cityStatus').textContent='Deze stad is nog niet beschikbaar.';return;}selectedCity=id;if(remember){try{localStorage.setItem('degolem_city',id);}catch{}}$('cityGate')?.classList.add('hidden');await startPublicApp();const existing=await api('/api/me').catch(()=>null);if(existing?.user){$('authButton')?.classList.remove('hidden');if($('authButton'))$('authButton').textContent='Uitloggen';$('userRole').textContent=existing.user.role==='admin'?'Beheerder':'Gebruiker';if(existing.user.role==='admin'){$('adminPanel')?.classList.remove('hidden');await loadPending().catch(()=>{});}}}
+async function enterCity(id,remember=true){const c=cityById(id);if(!c||!c.available){$('cityStatus').textContent='Deze stad is nog niet beschikbaar.';return;}selectedCity=id;if(remember){try{localStorage.setItem('degolem_city',id);}catch{}}$('cityGate')?.classList.add('hidden');await startPublicApp();const existing=await api('/api/me').catch(()=>null);if(existing?.user){gebruikerIngelogd=true;$('mapLoginButton').title='Uitloggen';$('mapLoginButton').setAttribute('aria-label','Uitloggen');$('authButton')?.classList.remove('hidden');if($('authButton'))$('authButton').textContent='Uitloggen';$('userRole').textContent=existing.user.role==='admin'?'Beheerder':'Gebruiker';if(existing.user.role==='admin'){$('adminPanel')?.classList.remove('hidden');await loadPending().catch(()=>{});}}}
 function changeCity(){selectedCity='oostende';startPublicApp();}
 
 // Eigen locatie als blauw bolletje. Zonder toestemming gebeurt er niets tot je op de knop tikt;
@@ -713,8 +713,16 @@ function initMap(){
  map.on('render',applyOostendeMask);map.on('move',()=>{drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{drawStopDots();updateStopSearchOptions();applyOostendeMask();});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
  map.on('click',e=>{
+   // De risicolaag is uitsluitend een visuele weergave: klikken selecteert niets.
+   if(mapDisplayMode==='risk')return;
    handleStopDotClick(e);
   });
+ map.on('mousemove',e=>{
+   if(mapDisplayMode!=='risk'||!map.getLayer('golem-net')){map.getCanvas().style.cursor='';return;}
+   const hits=map.queryRenderedFeatures(e.point,{layers:['golem-net']});
+   map.getCanvas().style.cursor=hits.length?'pointer':'';
+  });
+ map.on('mouseout',()=>{if(map)map.getCanvas().style.cursor='';});
  map.on('moveend',addRouteLinesToMap);
  map.addControl(new MijnLocatieKnop(),'top-right');
  if(navigator.permissions&&navigator.geolocation)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')volgMijnLocatie(false);}).catch(()=>{});
@@ -1366,6 +1374,8 @@ function kiesLijnKnoppen(node,popup,stop){
  }));
 }
 function toonLijnenBijKlik(e){
+ // Risico is alleen bedoeld om de kaart te bekijken, niet om lijnen te kiezen.
+ if(mapDisplayMode==='risk')return;
  if(!map.getLayer('golem-net')){sluitBlad();return;}
  const p=e.point,f=map.queryRenderedFeatures([[p.x-8,p.y-8],[p.x+8,p.y+8]],{layers:['golem-lijnen','golem-net']});
  const ids=new Set();for(const x of f)for(const id of String(x.properties.ids||'').split('|'))if(id)ids.add(id);
@@ -1571,12 +1581,13 @@ $('pendingList').addEventListener('click',async e=>{
 });
 async function startApp(){
  if(!selectedCity){changeCity();return;}
- const data=await api('/api/me');$('authScreen').classList.add('hidden');$('appScreen').classList.remove('hidden');$('authButton')?.classList.remove('hidden');
+ const data=await api('/api/me');gebruikerIngelogd=true;$('authScreen').classList.add('hidden');$('appScreen').classList.remove('hidden');$('authButton')?.classList.remove('hidden');
  if($('authButton'))$('authButton').textContent='Uitloggen';$('mapLoginButton').title='Uitloggen';$('mapLoginButton').setAttribute('aria-label','Uitloggen');$('reportForm').classList.remove('hidden');$('reportCta').innerHTML='CONTROLE <span aria-hidden="true">＋</span>';$('reportCta').onclick=openReportForm;
  $('userRole').textContent=data.user.role==='admin'?'Beheerder':'Gebruiker';if(data.user.role==='admin')$('adminPanel').classList.remove('hidden');
  initMap();setTimeout(()=>map.resize(),100);await loadRoutes();await loadReports();if(data.user.role==='admin')await loadPending();
 }
 async function startPublicApp(){
+ gebruikerIngelogd=false;
  $('authScreen').classList.add('hidden');$('appScreen').classList.remove('hidden');$('authButton')?.classList.remove('hidden');if($('authButton'))$('authButton').textContent='Inloggen';$('mapLoginButton').title='Inloggen';$('mapLoginButton').setAttribute('aria-label','Inloggen');
  $('reportForm').classList.remove('hidden');$('reportCta').innerHTML='CONTROLE <span aria-hidden="true">＋</span>';$('reportCta').onclick=openReportForm;
  $('userRole').textContent='Openbaar';initMap();setTimeout(()=>map.resize(),100);if(map.loaded()&&!mapStops.length)loadMapStops().catch(()=>{});
