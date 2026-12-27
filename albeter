@@ -584,8 +584,6 @@ function kaartKleuren(){
   }catch(e){console.warn('Kaartkleuren:',e);}
  }
 }
-// De stadsafdekking wordt als gewone MapLibre-laag getekend.
-// Daardoor bewegen en zoomen de afdekking en de lijnen in exact dezelfde rendercyclus.
 // Masker als MapLibre-laag: de kaart wordt buiten Oostende bedekt,
 // terwijl de buslijnen als afzonderlijke lagen erboven zichtbaar blijven.
 function applyOostendeMask(){
@@ -1224,15 +1222,15 @@ function zorgVoorLijnLagen(){
  const bron=id=>{if(!map.getSource(id))map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'Lijntrajecten © OpenStreetMap-bijdragers'});};
  bron('golem-net');bron('golem-lijnen');bron('golem-meldingen');bron('golem-lijn-namen');
  if(!map.getSource('golem-voertuigen'))map.addSource('golem-voertuigen',{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'Realtime: bron: De Lijn'});
- const before=map.getLayer('golem-oostende-mask')?null:map.getStyle().layers?.find(l=>l.type==='symbol')?.id,rond={'line-join':'round','line-cap':'round'};const toevoegen=layer=>{if(before)map.addLayer(layer,before);else map.addLayer(layer);};
- if(!map.getLayer('golem-net'))toevoegen({id:'golem-net',type:'line',source:'golem-net',layout:rond,paint:{'line-color':'#000000','line-width':['interpolate',['linear'],['zoom'],11,2.5,14,5,17,8]}},before);
- if(!map.getLayer('golem-lijnen-rand'))toevoegen({id:'golem-lijnen-rand',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':'#ffffff','line-width':2}},before);
- if(!map.getLayer('golem-lijnen'))toevoegen({id:'golem-lijnen',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':['get','kleur'],'line-width':1}},before);
+ const before=map.getLayer('golem-oostende-mask')?null:map.getStyle().layers?.find(l=>l.type==='symbol')?.id,rond={'line-join':'round','line-cap':'round'};const toevoegen=layer=>{if(before)map.addLayer(layer);else map.addLayer(layer);};
+ if(!map.getLayer('golem-net'))toevoegen({id:'golem-net',type:'line',source:'golem-net',layout:rond,paint:{'line-color':'#000000','line-width':['interpolate',['linear'],['zoom'],11,2.5,14,5,17,8]}});
+ if(!map.getLayer('golem-lijnen-rand'))toevoegen({id:'golem-lijnen-rand',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':'#ffffff','line-width':2}});
+ if(!map.getLayer('golem-lijnen'))toevoegen({id:'golem-lijnen',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':['get','kleur'],'line-width':1}});
  if(!map.getLayer('golem-lijn-namen'))toevoegen({id:'golem-lijn-namen',type:'symbol',source:'golem-lijn-namen',minzoom:12.5,layout:{'symbol-placement':'line','symbol-spacing':360,'text-field':['get','label'],'text-font':['Open Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],12.5,10,15,12,17,13],'text-max-angle':30,'text-keep-upright':true,'text-padding':30,'text-allow-overlap':false,'text-ignore-placement':false},paint:{'text-color':['get','kleur'],'text-halo-color':document.documentElement.dataset.theme==='dark'?'#211d19':'#fff8e9','text-halo-width':2,'text-opacity':0.95}});
  const breed=(f)=>['interpolate',['linear'],['zoom'],11,f(2.5),14,f(5),17,f(8)];
- if(!map.getLayer('golem-melding-gloed'))toevoegen({id:'golem-melding-gloed',type:'line',source:'golem-meldingen',filter:['all',['==',['geometry-type'],'LineString'],['==',['get','vers'],1],['==',['get','soort'],'rood']],layout:rond,paint:{'line-color':MELDING_ROOD,'line-blur':2,'line-width':breed(w=>w*2.4+5),'line-opacity':0.3}},before);
+ if(!map.getLayer('golem-melding-gloed'))toevoegen({id:'golem-melding-gloed',type:'line',source:'golem-meldingen',filter:['all',['==',['geometry-type'],'LineString'],['==',['get','vers'],1],['==',['get','soort'],'rood']],layout:rond,paint:{'line-color':MELDING_ROOD,'line-blur':2,'line-width':breed(w=>w*2.4+5),'line-opacity':0.3}});
  if(map.getLayer('golem-melding-rand'))map.removeLayer('golem-melding-rand');
- if(!map.getLayer('golem-melding'))toevoegen({id:'golem-melding',type:'line',source:'golem-meldingen',filter:['==',['geometry-type'],'LineString'],layout:rond,paint:{'line-color':['match',['get','soort'],'rood',MELDING_ROOD,'geel','#f5c400','#9097a0'],'line-width':breed(w=>w)}},before);
+ if(!map.getLayer('golem-melding'))toevoegen({id:'golem-melding',type:'line',source:'golem-meldingen',filter:['==',['geometry-type'],'LineString'],layout:rond,paint:{'line-color':['match',['get','soort'],'rood',MELDING_ROOD,'geel','#f5c400','#9097a0'],'line-width':breed(w=>w)}});
  if(!map.getLayer('golem-melding-positie-gloed'))toevoegen({id:'golem-melding-positie-gloed',type:'circle',source:'golem-meldingen',filter:['all',['==',['geometry-type'],'Point'],['==',['get','vers'],1]],paint:{'circle-color':MELDING_ROOD,'circle-radius':14,'circle-opacity':0.3,'circle-blur':0.4}});
  if(!map.getLayer('golem-melding-positie'))toevoegen({id:'golem-melding-positie',type:'circle',source:'golem-meldingen',filter:['==',['geometry-type'],'Point'],paint:{'circle-color':['case',['==',['get','vers'],1],MELDING_ROOD,'#9097a0'],'circle-radius':['interpolate',['linear'],['zoom'],11,4,15,6.5,18,8],'circle-stroke-width':0}});
  if(!map.getLayer('golem-voertuigen'))toevoegen({id:'golem-voertuigen',type:'circle',source:'golem-voertuigen',paint:{'circle-color':['get','kleur'],'circle-radius':['interpolate',['linear'],['zoom'],11,5,15,8,18,10],'circle-stroke-color':'#ffffff','circle-stroke-width':2.5}});
