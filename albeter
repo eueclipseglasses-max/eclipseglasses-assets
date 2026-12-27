@@ -65,7 +65,6 @@ h2,h3{margin-top:0}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px}
 #map{height:590px;border-radius:9px;background:var(--map-bg);z-index:1;border:1px solid var(--border);position:relative;overflow:hidden}
 .stop-dot-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
-.oostende-mask-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 #map .maplibregl-popup{z-index:1000!important}
 .map-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
 .halte-zoek{position:relative;flex:1;min-width:220px;max-width:100%}.halte-zoek input{width:100%;min-width:0;padding:10px 38px 10px 12px}.halte-zoek-resultaten{position:absolute;z-index:30;top:calc(100% + 6px);left:0;right:0;max-height:min(340px,55vh);overflow:auto;padding:5px;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow)}.halte-zoek-resultaat{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:0;border-radius:7px;background:transparent;color:var(--text);text-align:left;cursor:pointer}.halte-zoek-resultaat:hover,.halte-zoek-resultaat:focus-visible{background:var(--panel2);outline:none}.halte-zoek-resultaat strong{font-size:13px;font-weight:600}.halte-zoek-resultaat span{font-size:11px;color:var(--muted);white-space:nowrap}.halte-zoek-leeg{padding:10px;color:var(--muted);font-size:12px}.halte-zoek-icoon{position:absolute;right:13px;top:50%;transform:translateY(-53%);font-size:25px;line-height:1;color:var(--muted);pointer-events:none}.halte-zoek-melding{flex-basis:100%;min-height:0;font-size:12px;color:var(--soft-red-text);padding:0 2px}.halte-zoek-melding:empty{display:none}
@@ -555,7 +554,7 @@ const CITY_DATA=[{id:"oostende",name:"Oostende",lat:51.2300,lon:2.9180,radius:12
 let cityStats=[],selectedCity=null,detectedCityId=null;
 const reportMarkers=[];
 const activeReportCreatedAt=new Map();
-let allRoutes=[],routeById=new Map(),transportByStop=new WeakMap(),mapStops=[],activeReportStopIds=new Set(),stopDotCanvas=null,oostendeMaskCanvas=null,screenStopDots=[],onlyReportedStops=false,showBusStops=true,showTramStops=true,clusterZoomLevel=8,stopDotsFrame=0;
+let allRoutes=[],routeById=new Map(),transportByStop=new WeakMap(),mapStops=[],activeReportStopIds=new Set(),stopDotCanvas=null,screenStopDots=[],onlyReportedStops=false,showBusStops=true,showTramStops=true,clusterZoomLevel=8,stopDotsFrame=0;
 const $=id=>document.getElementById(id);
 // Water en groen op de OpenFreeMap-kaart een kleur geven (positron = licht, dark = donker).
 // Werkt per bronlaag, dus los van de exacte laagnamen. Parken en gras zitten in 'landcover',
@@ -585,103 +584,29 @@ function kaartKleuren(){
   }catch(e){console.warn('Kaartkleuren:',e);}
  }
 }
-let oostendeMaskFrame=0;
-let oostendeNetFeatures=[];
-function scheduleOostendeMask(){
- if(oostendeMaskFrame)return;
- oostendeMaskFrame=requestAnimationFrame(()=>{oostendeMaskFrame=0;applyOostendeMask();});
-}
+// De stadsafdekking wordt als gewone MapLibre-laag getekend.
+// Daardoor bewegen en zoomen de afdekking en de lijnen in exact dezelfde rendercyclus.
 function applyOostendeMask(){
-  if(!map||!oostendeMaskCanvas||selectedCity!=='oostende'||!map.isStyleLoaded())return;
-  const box=$('map').getBoundingClientRect(),dpr=window.devicePixelRatio||1;
-  const width=Math.max(1,Math.round(box.width*dpr)),height=Math.max(1,Math.round(box.height*dpr));
-  if(oostendeMaskCanvas.width!==width||oostendeMaskCanvas.height!==height){
-   oostendeMaskCanvas.width=width;oostendeMaskCanvas.height=height;
-  }
-  const ctx=oostendeMaskCanvas.getContext('2d');
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,box.width,box.height);
-  ctx.beginPath();
-  ctx.rect(0,0,box.width,box.height);
-  OOSTENDE_BOUNDARY.forEach((coord,index)=>{
-   const p=map.project(coord);
-   if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-  });
-  ctx.closePath();
-  const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
-  ctx.fillStyle=kleur;
-  ctx.fill('evenodd');
-
-  // Noordzeegebied: exact afgebakend door de drie opgegeven punten.
-  // Het gebied binnen de driehoek én alles ten noorden van de bovenzijde
-  // wordt meegenomen. De zuidgrens loopt van punt C naar punt A.
-  const noordzeePunten=[
-   [2.838526,51.202020],
-   [3.001656,51.267112],
-   [2.838951,51.279601],
-   [2.838951,90],
-   [3.001656,90]
-  ];
-  ctx.save();
-  ctx.beginPath();
-  noordzeePunten.forEach((coord,index)=>{
-   const p=map.project(coord);
-   if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-  });
-  ctx.closePath();
-  ctx.clip();
-
-  const waterLayers=(map.getStyle().layers||[]).filter(l=>l.type==='fill'&&l['source-layer']==='water').map(l=>l.id);
-  if(!waterLayers.length){ctx.restore();return;}
-  const water=map.queryRenderedFeatures({layers:waterLayers});
-  ctx.globalCompositeOperation='destination-out';
-  for(const feature of water){
-   const g=feature.geometry;
-   if(!g||!g.coordinates)continue;
-   const polygons=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
-   for(const polygon of polygons){
-    ctx.beginPath();
-    for(const ring of polygon){
-     if(!Array.isArray(ring)||ring.length<3)continue;
-     ring.forEach((coord,index)=>{
-      const p=map.project(coord);
-      if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-     });
-     ctx.closePath();
-    }
-    ctx.fill('evenodd');
-   }
-  }
-  ctx.restore();
-
-  // Teken het grijze busnet boven de afdeklaag: de maskercanvas ligt
-  // boven MapLibre en zou anders deze lijnen volledig verbergen.
-  if(oostendeNetFeatures.length){
-   const lijnen=oostendeNetFeatures;
-   const zoom=map.getZoom();
-   ctx.save();
-   ctx.strokeStyle=document.documentElement.dataset.theme==='dark'?'#45413D':'#77716A';
-   ctx.globalAlpha=0.96;
-   ctx.lineWidth=zoom<14?2.5+(zoom-11)*0.83:5+(zoom-14)*1;
-   ctx.lineJoin='round';
-   ctx.lineCap='round';
-   for(const feature of lijnen){
-    const g=feature.geometry;
-    if(!g||!g.coordinates)continue;
-    const delen=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
-    for(const deel of delen){
-     if(!deel||deel.length<2)continue;
-     ctx.beginPath();
-     deel.forEach((coord,index)=>{
-      const p=map.project(coord);
-      if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-     });
-     ctx.stroke();
-    }
-   }
-   ctx.restore();
-  }
-
+ if(!map||selectedCity!=='oostende'||!map.isStyleLoaded())return;
+ const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
+ const lagen=map.getStyle().layers||[];
+ const eersteSymbool=lagen.find(l=>l.type==='symbol')?.id;
+ if(!map.getSource('golem-oostende-mask')){
+  const buiten=[[-180,-85],[180,-85],[180,85],[-180,85],[-180,-85]];
+  const grens=OOSTENDE_BOUNDARY.map(p=>[p[0],p[1]]);
+  if(grens.length&& (grens[0][0]!==grens[grens.length-1][0]||grens[0][1]!==grens[grens.length-1][1]))grens.push([...grens[0]]);
+  const oppervlakte=ring=>{let a=0;for(let i=0;i<ring.length-1;i++)a+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];return a/2;};
+  // GeoJSON: buitenring tegenwijzerzin, binnenring met de klok mee.
+  if(oppervlakte(buiten)<0)buiten.reverse();
+  if(oppervlakte(grens)>0)grens.reverse();
+  map.addSource('golem-oostende-mask',{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[buiten,grens]}}});
+ }
+ if(!map.getLayer('golem-oostende-mask')){
+  map.addLayer({id:'golem-oostende-mask',type:'fill',source:'golem-oostende-mask',
+   paint:{'fill-color':kleur,'fill-opacity':1}},eersteSymbool);
+ }else{
+  map.setPaintProperty('golem-oostende-mask','fill-color',kleur);
+ }
 }
 function applyMapTone(){
  if(!map)return;
@@ -798,9 +723,9 @@ function initMap(){
  const city=CITY_DATA.find(c=>c.id===selectedCity);const isOostende=selectedCity==='oostende';map=new maplibregl.Map({container:'map',style:document.documentElement.dataset.theme==='light'?'https://tiles.openfreemap.org/styles/positron':'https://tiles.openfreemap.org/styles/dark',center:isOostende?[2.930027,51.217996]:city?[city.lon,city.lat]:[4.45,51.05],zoom:isOostende?12.8:city?11:8,minZoom:isOostende?12:undefined,maxBounds:isOostende?[[2.838526,51.1560],[3.001703,51.2800]]:undefined,attributionControl:true,dragRotate:false,touchPitch:false,pitchWithRotate:false});
  map.dragRotate.disable();map.touchZoomRotate.disableRotation();map.touchPitch.disable();map.setBearing(0);map.setPitch(0);
  map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
- stopDotCanvas=document.createElement('canvas');stopDotCanvas.className='stop-dot-overlay';stopDotCanvas.setAttribute('aria-hidden','true');$('map').appendChild(stopDotCanvas);oostendeMaskCanvas=document.createElement('canvas');oostendeMaskCanvas.className='oostende-mask-overlay';oostendeMaskCanvas.setAttribute('aria-hidden','true');$('map').appendChild(oostendeMaskCanvas);
+ stopDotCanvas=document.createElement('canvas');stopDotCanvas.className='stop-dot-overlay';stopDotCanvas.setAttribute('aria-hidden','true');$('map').appendChild(stopDotCanvas);
  map.on('load',()=>{$('mapLoading')?.remove();clusterZoomLevel=Math.floor(map.getZoom());loadMapStops().catch(err=>showMapError(err.error||err));});map.on('style.load',()=>{stijlKlaar=true;kaartKleuren();zorgVoorHalteNamen();syncStopNameLayer();addRouteLinesToMap();applyMapTone();applyOostendeMask();drawStopDots();});map.on('error',e=>{if(!map.loaded())showMapError(e.error||e);});
- map.on('move',()=>{drawStopDots();updateStopSearchOptions();scheduleOostendeMask();});map.on('moveend',applyOostendeMask);map.on('resize',()=>{drawStopDots();updateStopSearchOptions();scheduleOostendeMask();});
+ map.on('move',()=>{drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{drawStopDots();updateStopSearchOptions();});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
  const coordinateDisplay=document.createElement('button');coordinateDisplay.type='button';coordinateDisplay.id='mapCoordinates';coordinateDisplay.textContent='Klik op de kaart om coördinaten te zien';coordinateDisplay.title='Klik om de coördinaten te kopiëren';coordinateDisplay.setAttribute('aria-label','Klik op de kaart om coördinaten te zien; klik hier om ze te kopiëren');coordinateDisplay.style.cssText='position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 24px);padding:7px 10px;border:1px solid #d5d5d5;border-radius:6px;background:rgba(255,255,255,.97);color:#1b1715;font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;text-align:center';$('map').appendChild(coordinateDisplay);
  let laatsteCoordinaten='';
@@ -1426,7 +1351,6 @@ async function tekenLijnen(){
   }
  }
  const lijnen=bouwStroken(stukken);
- oostendeNetFeatures=net;
  map.getSource('golem-net').setData({type:'FeatureCollection',features:net});
  map.getSource('golem-lijnen').setData({type:'FeatureCollection',features:lijnen});
  map.getSource('golem-lijn-namen').setData({type:'FeatureCollection',features:[...lijnLabelKandidaten.values()].map(x=>({type:'Feature',geometry:{type:'LineString',coordinates:x.coords},properties:{label:x.label,kleur:x.kleur}}))});
