@@ -605,9 +605,11 @@ function applyOostendeMask(){
  }
  if(!map.getLayer('golem-oostende-mask')){
   map.addLayer({id:'golem-oostende-mask',type:'fill',source:'golem-oostende-mask',
-   paint:{'fill-color':kleur,'fill-opacity':1}},eersteSymbool);
+   paint:{'fill-color':kleur,'fill-opacity':1}});
  }else{
   map.setPaintProperty('golem-oostende-mask','fill-color',kleur);
+  // Dwing de afdekking naar de allerbovenste kaartlaag.
+  map.moveLayer('golem-oostende-mask');
  }
  // Teken de stadsgrens apart boven de afdekking.
  if(!map.getSource('golem-oostende-grens')){
@@ -618,9 +620,10 @@ function applyOostendeMask(){
  if(!map.getLayer('golem-oostende-grens')){
   map.addLayer({id:'golem-oostende-grens',type:'line',source:'golem-oostende-grens',
    paint:{'line-color':document.documentElement.dataset.theme==='dark'?'#b8aa91':'#766b5d',
-    'line-width':2,'line-opacity':0.95}},eersteSymbool);
+    'line-width':2,'line-opacity':0.95}});
  }else{
   map.setPaintProperty('golem-oostende-grens','line-color',document.documentElement.dataset.theme==='dark'?'#b8aa91':'#766b5d');
+  map.moveLayer('golem-oostende-grens');
  }
 }
 function applyMapTone(){
