@@ -740,7 +740,7 @@ function initMap(){
  map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
  oostendeMaskCanvas=document.createElement('canvas');oostendeMaskCanvas.className='oostende-mask-overlay';oostendeMaskCanvas.setAttribute('aria-hidden','true');$('map').appendChild(oostendeMaskCanvas);
  stopDotCanvas=document.createElement('canvas');stopDotCanvas.className='stop-dot-overlay';stopDotCanvas.setAttribute('aria-hidden','true');$('map').appendChild(stopDotCanvas);
- map.on('load',()=>{$('mapLoading')?.remove();clusterZoomLevel=Math.floor(map.getZoom());loadMapStops().catch(err=>showMapError(err.error||err));});map.on('style.load',()=>{stijlKlaar=true;kaartKleuren();zorgVoorHalteNamen();syncStopNameLayer();addRouteLinesToMap();applyMapTone();applyOostendeMask();drawStopDots();});map.on('error',e=>{if(!map.loaded())showMapError(e.error||e);});
+ map.on('load',()=>{$('mapLoading')?.remove();clusterZoomLevel=Math.floor(map.getZoom());loadMapStops().catch(err=>showMapError(err.error||err));});map.on('style.load',()=>{stijlKlaar=true;kaartKleuren();verbergKaartLabels();zorgVoorHalteNamen();syncStopNameLayer();addRouteLinesToMap();applyMapTone();applyOostendeMask();drawStopDots();});map.on('error',e=>{if(!map.loaded())showMapError(e.error||e);});
  map.on('move',()=>{applyOostendeMask();drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{applyOostendeMask();drawStopDots();updateStopSearchOptions();});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
  const coordinateDisplay=document.createElement('button');coordinateDisplay.type='button';coordinateDisplay.id='mapCoordinates';coordinateDisplay.textContent='Klik op de kaart om coördinaten te zien';coordinateDisplay.title='Klik om de coördinaten te kopiëren';coordinateDisplay.setAttribute('aria-label','Klik op de kaart om coördinaten te zien; klik hier om ze te kopiëren');coordinateDisplay.style.cssText='position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 24px);padding:7px 10px;border:1px solid #d5d5d5;border-radius:6px;background:rgba(255,255,255,.97);color:#1b1715;font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;text-align:center';$('map').appendChild(coordinateDisplay);
@@ -945,6 +945,16 @@ async function loadRoutes(){
 async function loadMapStops(){
  const data=await api('/api/stops');mapStops=(data.stops||[]).filter(s=>Number.isFinite(Number(s.stop_lat))&&Number.isFinite(Number(s.stop_lon))&&isInSelectedCity(s.stop_lat,s.stop_lon)&&!isOnjuisteHalteLocatie(s));
  updateStopSearchOptions();syncStopNameLayer();drawStopDots();addRouteLinesToMap();
+}
+function verbergKaartLabels(){
+ if(!map||!map.isStyleLoaded())return;
+ // Verberg alleen de labels uit de basiskaart; eigen Golem-labels worden hierna opgebouwd.
+ const lagen=map.getStyle()?.layers||[];
+ for(const laag of lagen){
+  if(laag.type==='symbol'&&laag.source==='openmaptiles'&&map.getLayer(laag.id)){
+   try{map.setLayoutProperty(laag.id,'visibility','none');}catch(e){}
+  }
+ }
 }
 function zorgVoorHalteNamen(){
  if(!map||!map.isStyleLoaded())return;
