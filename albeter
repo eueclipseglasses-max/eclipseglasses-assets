@@ -653,7 +653,7 @@ $('authForm').addEventListener('submit',async e=>{
   await startApp();
  }catch(err){$('authMessage').textContent=err.message;}
 });
-async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'});}catch{} await startPublicApp();}
+async function logout(){if(!window.confirm('Wil je uitloggen bij De Golem?'))return;const knop=$('mapLoginButton');if(knop)knop.disabled=true;try{await api('/api/auth/logout',{method:'POST',body:'{}'});}catch(error){console.warn('Uitloggen:',error);}finally{if(knop)knop.disabled=false;}await startPublicApp();window.alert('Je bent uitgelogd.');}
 function authAction(){if($('mapLoginButton').title==='Uitloggen')logout();else openAuth();}
 function openAuth(){$('appScreen').classList.add('hidden');$('authScreen').classList.remove('hidden');$('authButton')?.classList.add('hidden');setMode('login');}
 function showPublicDashboard(){startPublicApp();}
@@ -713,8 +713,16 @@ function initMap(){
  map.on('render',applyOostendeMask);map.on('move',()=>{drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{drawStopDots();updateStopSearchOptions();applyOostendeMask();});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
  map.on('click',e=>{
+   // De risicolaag is uitsluitend een visuele weergave: klikken selecteert niets.
+   if(mapDisplayMode==='risk')return;
    handleStopDotClick(e);
   });
+ map.on('mousemove',e=>{
+   if(mapDisplayMode!=='risk'||!map.getLayer('golem-net')){map.getCanvas().style.cursor='';return;}
+   const hits=map.queryRenderedFeatures(e.point,{layers:['golem-net']});
+   map.getCanvas().style.cursor=hits.length?'pointer':'';
+  });
+ map.on('mouseout',()=>{if(map)map.getCanvas().style.cursor='';});
  map.on('moveend',addRouteLinesToMap);
  map.addControl(new MijnLocatieKnop(),'top-right');
  if(navigator.permissions&&navigator.geolocation)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')volgMijnLocatie(false);}).catch(()=>{});
@@ -1366,6 +1374,8 @@ function kiesLijnKnoppen(node,popup,stop){
  }));
 }
 function toonLijnenBijKlik(e){
+ // Risico is alleen bedoeld om de kaart te bekijken, niet om lijnen te kiezen.
+ if(mapDisplayMode==='risk')return;
  if(!map.getLayer('golem-net')){sluitBlad();return;}
  const p=e.point,f=map.queryRenderedFeatures([[p.x-8,p.y-8],[p.x+8,p.y+8]],{layers:['golem-lijnen','golem-net']});
  const ids=new Set();for(const x of f)for(const id of String(x.properties.ids||'').split('|'))if(id)ids.add(id);
