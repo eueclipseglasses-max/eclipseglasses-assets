@@ -606,26 +606,34 @@ function applyOostendeMask(){
   ctx.fillStyle=kleur;
   ctx.fill('evenodd');
 
-  // Alleen de Noordzee buiten Oostende vrijmaken; havens, kanalen en andere
-  // binnenwateren blijven door het masker afgedekt.
-  const waterLayers=(map.getStyle().layers||[]).filter(l=>l.type==='fill'&&l['source-layer']==='water').map(l=>l.id);
-  if(!waterLayers.length)return;
-  const water=map.queryRenderedFeatures({layers:waterLayers});
+  // Noordzeegebied: exact afgebakend door de drie opgegeven punten.
+  // Het gebied binnen de driehoek én alles ten noorden van de bovenzijde
+  // wordt meegenomen. De zuidgrens loopt van punt C naar punt A.
+  const noordzeePunten=[
+   [2.838526,51.202020],
+   [3.001656,51.267112],
+   [2.838951,51.279601],
+   [2.838951,90],
+   [3.001656,90]
+  ];
   ctx.save();
+  ctx.beginPath();
+  noordzeePunten.forEach((coord,index)=>{
+   const p=map.project(coord);
+   if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+  });
+  ctx.closePath();
+  ctx.clip();
+
+  const waterLayers=(map.getStyle().layers||[]).filter(l=>l.type==='fill'&&l['source-layer']==='water').map(l=>l.id);
+  if(!waterLayers.length){ctx.restore();return;}
+  const water=map.queryRenderedFeatures({layers:waterLayers});
   ctx.globalCompositeOperation='destination-out';
   for(const feature of water){
    const g=feature.geometry;
    if(!g||!g.coordinates)continue;
    const polygons=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
    for(const polygon of polygons){
-    const buitenring=polygon[0];
-    if(!Array.isArray(buitenring)||buitenring.length<3)continue;
-    let latSom=0,lonSom=0;
-    for(const coord of buitenring){lonSom+=coord[0];latSom+=coord[1];}
-    const middenLat=latSom/buitenring.length,middenLon=lonSom/buitenring.length;
-    // De Noordzee ligt ten noorden van de kust; sluit water binnen de haven
-    // en landinwaarts expliciet uit.
-    if(middenLat<51.245||middenLon<2.82||middenLon>3.02)continue;
     ctx.beginPath();
     for(const ring of polygon){
      if(!Array.isArray(ring)||ring.length<3)continue;
