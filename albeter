@@ -647,6 +647,49 @@ function applyOostendeMask(){
    }
   }
   ctx.restore();
+
+  // Laat de vervoerslijnen ongeveer 200 meter voorbij de gemeentegrens
+  // zichtbaar doorlopen. Alleen de lijn zelf wordt getekend; de kaart buiten
+  // Oostende blijft door het masker verborgen.
+  const lijnLayer=map.getLayer('golem-lijnen')?'golem-lijnen':null;
+  if(lijnLayer){
+   const features=map.queryRenderedFeatures({layers:[lijnLayer]});
+   if(features.length){
+    const middenLat=51.22;
+    const metersPerPixel=156543.03392*Math.cos(middenLat*Math.PI/180)/Math.pow(2,map.getZoom());
+    const grensBand=Math.max(1,400/metersPerPixel);
+    ctx.save();
+    ctx.beginPath();
+    OOSTENDE_BOUNDARY.forEach((coord,index)=>{
+     const p=map.project(coord);
+     if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+    });
+    ctx.closePath();
+    ctx.lineWidth=grensBand;
+    ctx.strokeStyle='#000';
+    ctx.stroke();
+    ctx.clip();
+    for(const feature of features){
+     const g=feature.geometry;
+     if(!g||g.type!=='LineString'||!g.coordinates)continue;
+     const coords=g.coordinates;
+     if(coords.length<2)continue;
+     ctx.beginPath();
+     coords.forEach((coord,index)=>{
+      const p=map.project(coord);
+      if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+     });
+     const kleur=feature.properties?.kleur||'#77716A';
+     const bundel=Math.max(1,Number(feature.properties?.n)||1);
+     ctx.strokeStyle=kleur;
+     ctx.lineCap='round';
+     ctx.lineJoin='round';
+     ctx.lineWidth=Math.max(1,Math.min(5,2+bundel*0.35));
+     ctx.stroke();
+    }
+    ctx.restore();
+   }
+  }
 }
 function applyMapTone(){
  if(!map)return;
