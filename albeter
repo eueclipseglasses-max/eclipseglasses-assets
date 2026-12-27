@@ -607,6 +607,19 @@ function applyOostendeMask(){
  }else{
   map.setPaintProperty('golem-oostende-mask','fill-color',kleur);
  }
+ // Teken de stadsgrens apart boven de afdekking.
+ if(!map.getSource('golem-oostende-grens')){
+  map.addSource('golem-oostende-grens',{type:'geojson',data:{
+   type:'Feature',properties:{},geometry:{type:'LineString',coordinates:grens}
+  }});
+ }
+ if(!map.getLayer('golem-oostende-grens')){
+  map.addLayer({id:'golem-oostende-grens',type:'line',source:'golem-oostende-grens',
+   paint:{'line-color':document.documentElement.dataset.theme==='dark'?'#b8aa91':'#766b5d',
+    'line-width':2,'line-opacity':0.95}},eersteSymbool);
+ }else{
+  map.setPaintProperty('golem-oostende-grens','line-color',document.documentElement.dataset.theme==='dark'?'#b8aa91':'#766b5d');
+ }
 }
 function applyMapTone(){
  if(!map)return;
