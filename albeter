@@ -948,13 +948,12 @@ async function loadMapStops(){
 }
 function verbergKaartLabels(){
  if(!map||!map.isStyleLoaded())return;
- // Verberg ALLE tekst op de kaart, ongeacht de bron of laagnaam.
- // Symbolen (zoals halte-/meldingspunten) en alle lijn- en vlaklagen blijven behouden.
+ // Verberg alle symboollagen: straatnamen, wegnummers, POI-/luchthaveniconen
+ // en overige kaartpictogrammen. Lijnen, wegen, vlakken en eigen canvas-stippen blijven zichtbaar.
  const lagen=map.getStyle()?.layers||[];
  for(const laag of lagen){
   if(laag.type!=='symbol'||!map.getLayer(laag.id))continue;
-  if(!laag.layout||!Object.prototype.hasOwnProperty.call(laag.layout,'text-field'))continue;
-  try{map.setLayoutProperty(laag.id,'text-field','');}catch(e){}
+  try{map.setLayoutProperty(laag.id,'visibility','none');}catch(e){}
  }
 }
 function zorgVoorHalteNamen(){
