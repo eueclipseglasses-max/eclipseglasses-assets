@@ -1222,7 +1222,7 @@ function zorgVoorLijnLagen(){
  const bron=id=>{if(!map.getSource(id))map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'Lijntrajecten © OpenStreetMap-bijdragers'});};
  bron('golem-net');bron('golem-lijnen');bron('golem-meldingen');bron('golem-lijn-namen');
  if(!map.getSource('golem-voertuigen'))map.addSource('golem-voertuigen',{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'Realtime: bron: De Lijn'});
- const before=map.getLayer('golem-oostende-mask')?null:map.getStyle().layers?.find(l=>l.type==='symbol')?.id,rond={'line-join':'round','line-cap':'round'};const toevoegen=layer=>{if(before)map.addLayer(layer);else map.addLayer(layer);};
+ const before=map.getLayer('golem-oostende-mask')?null:map.getStyle().layers?.find(l=>l.type==='symbol')?.id,rond={'line-join':'round','line-cap':'round'};const toevoegen=layer=>{if(before)map.addLayer(layer,before);else map.addLayer(layer);};
  if(!map.getLayer('golem-net'))toevoegen({id:'golem-net',type:'line',source:'golem-net',layout:rond,paint:{'line-color':'#000000','line-width':['interpolate',['linear'],['zoom'],11,2.5,14,5,17,8]}});
  if(!map.getLayer('golem-lijnen-rand'))toevoegen({id:'golem-lijnen-rand',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':'#ffffff','line-width':2}});
  if(!map.getLayer('golem-lijnen'))toevoegen({id:'golem-lijnen',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':['get','kleur'],'line-width':1}});
