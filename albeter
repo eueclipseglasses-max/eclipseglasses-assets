@@ -1514,7 +1514,7 @@ function renderStopDots(){
  if(zoom<10){
   // Haltes met dezelfde naam worden eerst samengevoegd op hun geografische middenpunt.
   // Hun oorspronkelijke leden worden uit de gewone kaartclusters gehouden.
-  const naamKey=s=>String(s.stop_name||'').trim().toLocaleLowerCase('nl-BE').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+  const naamKey=s=>String(s.stop_name||'').trim().toLocaleLowerCase('nl-BE').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const naamGroepen=new Map(),samengevoegd=new Set();
   for(const s of mapStops){
    if(!isInSelectedCity(s.stop_lat,s.stop_lon)||!stopMatchesTransportFilter(s))continue;
@@ -1576,7 +1576,7 @@ function renderStopDots(){
   // Vanaf zoom 15.5 tonen we de afzonderlijke haltes/rijrichtingen.
   const groepen=[],gebruikt=new Set(),splitsZoom=15.5;
   if(zoom<splitsZoom){
-   const naamKey=s=>String(s.stop.stop_name||'').trim().toLocaleLowerCase('nl-BE').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+   const naamKey=s=>String(s.stop.stop_name||'').trim().toLocaleLowerCase('nl-BE').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
    const perNaam=new Map();
    for(let i=0;i<zichtbaar.length;i++){
     const key=naamKey(zichtbaar[i]);if(!key)continue;
