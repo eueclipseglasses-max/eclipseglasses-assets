@@ -64,6 +64,7 @@ h2,h3{margin-top:0}
 .stat strong{display:block;font-size:27px;margin-top:10px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px}
 #map{height:590px;border-radius:9px;background:var(--map-bg);z-index:1;border:1px solid var(--border);position:relative;overflow:hidden}
+.oostende-mask-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 .stop-dot-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
 #map .maplibregl-popup{z-index:1000!important}
 .map-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
@@ -554,7 +555,7 @@ const CITY_DATA=[{id:"oostende",name:"Oostende",lat:51.2300,lon:2.9180,radius:12
 let cityStats=[],selectedCity=null,detectedCityId=null;
 const reportMarkers=[];
 const activeReportCreatedAt=new Map();
-let allRoutes=[],routeById=new Map(),transportByStop=new WeakMap(),mapStops=[],activeReportStopIds=new Set(),stopDotCanvas=null,screenStopDots=[],onlyReportedStops=false,showBusStops=true,showTramStops=true,clusterZoomLevel=8,stopDotsFrame=0;
+let allRoutes=[],routeById=new Map(),transportByStop=new WeakMap(),mapStops=[],activeReportStopIds=new Set(),stopDotCanvas=null,oostendeMaskCanvas=null,oostendeMaskFrame=0,screenStopDots=[],onlyReportedStops=false,showBusStops=true,showTramStops=true,clusterZoomLevel=8,stopDotsFrame=0;
 const $=id=>document.getElementById(id);
 // Water en groen op de OpenFreeMap-kaart een kleur geven (positron = licht, dark = donker).
 // Werkt per bronlaag, dus los van de exacte laagnamen. Parken en gras zitten in 'landcover',
@@ -584,26 +585,43 @@ function kaartKleuren(){
   }catch(e){console.warn('Kaartkleuren:',e);}
  }
 }
-// Masker als MapLibre-laag: de kaart wordt buiten Oostende bedekt,
-// terwijl de buslijnen als afzonderlijke lagen erboven zichtbaar blijven.
+// De stadsafdekking wordt als gewone MapLibre-laag getekend.
+// Daardoor bewegen en zoomen de afdekking en de lijnen in exact dezelfde rendercyclus.
 function applyOostendeMask(){
- if(!map||selectedCity!=='oostende'||!map.isStyleLoaded())return;
- const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
- const bron='golem-oostende-mask',laag='golem-oostende-mask';
- if(!map.getSource(bron)){
-  // De buitenring omvat ruimschoots alle toegestane kaartbewegingen.
-  // GeoJSON: buitenring tegenwijzerzin, binnenring (Oostende) wijzerzin = uitsparing.
-  const buitenRing=[[2,50],[4,50],[4,52],[2,52],[2,50]];
-  const binnenRing=OOSTENDE_BOUNDARY.slice().reverse();
-  map.addSource(bron,{type:'geojson',data:{
-   type:'Feature',properties:{},
-   geometry:{type:'Polygon',coordinates:[buitenRing,binnenRing]}
-  }});
- }
- if(!map.getLayer(laag)){
-  // Bovenop de volledige basiskaart; route- en meldingslagen worden daarna erboven toegevoegd.
-  map.addLayer({id:laag,type:'fill',source:bron,paint:{'fill-color':kleur,'fill-opacity':1}});
- }else map.setPaintProperty(laag,'fill-color',kleur);
+ if(!map||selectedCity!=='oostende'||oostendeMaskFrame)return;
+ oostendeMaskFrame=requestAnimationFrame(()=>{
+  oostendeMaskFrame=0;
+  if(!map||selectedCity!=='oostende')return;
+  try{
+   if(map.getLayer('golem-oostende-grens'))map.removeLayer('golem-oostende-grens');
+   if(map.getLayer('golem-oostende-mask'))map.removeLayer('golem-oostende-mask');
+   if(map.getSource('golem-oostende-grens'))map.removeSource('golem-oostende-grens');
+   if(map.getSource('golem-oostende-mask'))map.removeSource('golem-oostende-mask');
+  }catch(e){console.warn('Oude stadsafdekking opruimen:',e);}
+  if(!oostendeMaskCanvas){
+   oostendeMaskCanvas=document.createElement('canvas');
+   oostendeMaskCanvas.className='oostende-mask-overlay';
+   oostendeMaskCanvas.setAttribute('aria-hidden','true');
+   $('map').appendChild(oostendeMaskCanvas);
+  }
+  const box=$('map').getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1);
+  if(!box.width||!box.height)return;
+  const w=Math.round(box.width),h=Math.round(box.height);
+  if(oostendeMaskCanvas.width!==Math.round(w*dpr)||oostendeMaskCanvas.height!==Math.round(h*dpr)){
+   oostendeMaskCanvas.width=Math.round(w*dpr);oostendeMaskCanvas.height=Math.round(h*dpr);
+  }
+  const ctx=oostendeMaskCanvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
+  ctx.beginPath();ctx.rect(0,0,w,h);
+  for(let i=0;i<OOSTENDE_BOUNDARY.length;i++){
+   const p=map.project(OOSTENDE_BOUNDARY[i]);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+  }
+  ctx.closePath();ctx.fillStyle=kleur;ctx.fill('evenodd');
+  ctx.beginPath();
+  OOSTENDE_BOUNDARY.forEach((coord,i)=>{const p=map.project(coord);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});
+  ctx.closePath();ctx.strokeStyle=document.documentElement.dataset.theme==='dark'?'#b8aa91':'#766b5d';ctx.lineWidth=2;ctx.stroke();
+ });
 }
 function applyMapTone(){
  if(!map)return;
@@ -720,9 +738,9 @@ function initMap(){
  const city=CITY_DATA.find(c=>c.id===selectedCity);const isOostende=selectedCity==='oostende';map=new maplibregl.Map({container:'map',style:document.documentElement.dataset.theme==='light'?'https://tiles.openfreemap.org/styles/positron':'https://tiles.openfreemap.org/styles/dark',center:isOostende?[2.930027,51.217996]:city?[city.lon,city.lat]:[4.45,51.05],zoom:isOostende?12.8:city?11:8,minZoom:isOostende?12:undefined,maxBounds:isOostende?[[2.838526,51.1560],[3.001703,51.2800]]:undefined,attributionControl:true,dragRotate:false,touchPitch:false,pitchWithRotate:false});
  map.dragRotate.disable();map.touchZoomRotate.disableRotation();map.touchPitch.disable();map.setBearing(0);map.setPitch(0);
  map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
- stopDotCanvas=document.createElement('canvas');stopDotCanvas.className='stop-dot-overlay';stopDotCanvas.setAttribute('aria-hidden','true');$('map').appendChild(stopDotCanvas);
+ oostendeMaskCanvas=document.createElement('canvas');oostendeMaskCanvas.className='oostende-mask-overlay';oostendeMaskCanvas.setAttribute('aria-hidden','true');$('map').appendChild(oostendeMaskCanvas);\n stopDotCanvas=document.createElement('canvas');stopDotCanvas.className='stop-dot-overlay';stopDotCanvas.setAttribute('aria-hidden','true');$('map').appendChild(stopDotCanvas);
  map.on('load',()=>{$('mapLoading')?.remove();clusterZoomLevel=Math.floor(map.getZoom());loadMapStops().catch(err=>showMapError(err.error||err));});map.on('style.load',()=>{stijlKlaar=true;kaartKleuren();zorgVoorHalteNamen();syncStopNameLayer();addRouteLinesToMap();applyMapTone();applyOostendeMask();drawStopDots();});map.on('error',e=>{if(!map.loaded())showMapError(e.error||e);});
- map.on('move',()=>{drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{drawStopDots();updateStopSearchOptions();});
+ map.on('move',()=>{applyOostendeMask();drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{applyOostendeMask();drawStopDots();updateStopSearchOptions();});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
  const coordinateDisplay=document.createElement('button');coordinateDisplay.type='button';coordinateDisplay.id='mapCoordinates';coordinateDisplay.textContent='Klik op de kaart om coördinaten te zien';coordinateDisplay.title='Klik om de coördinaten te kopiëren';coordinateDisplay.setAttribute('aria-label','Klik op de kaart om coördinaten te zien; klik hier om ze te kopiëren');coordinateDisplay.style.cssText='position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 24px);padding:7px 10px;border:1px solid #d5d5d5;border-radius:6px;background:rgba(255,255,255,.97);color:#1b1715;font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;text-align:center';$('map').appendChild(coordinateDisplay);
  let laatsteCoordinaten='';
@@ -1222,18 +1240,18 @@ function zorgVoorLijnLagen(){
  const bron=id=>{if(!map.getSource(id))map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'Lijntrajecten © OpenStreetMap-bijdragers'});};
  bron('golem-net');bron('golem-lijnen');bron('golem-meldingen');bron('golem-lijn-namen');
  if(!map.getSource('golem-voertuigen'))map.addSource('golem-voertuigen',{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:'Realtime: bron: De Lijn'});
- const before=map.getLayer('golem-oostende-mask')?null:map.getStyle().layers?.find(l=>l.type==='symbol')?.id,rond={'line-join':'round','line-cap':'round'};const toevoegen=layer=>{if(before)map.addLayer(layer,before);else map.addLayer(layer);};
- if(!map.getLayer('golem-net'))toevoegen({id:'golem-net',type:'line',source:'golem-net',layout:rond,paint:{'line-color':'#000000','line-width':['interpolate',['linear'],['zoom'],11,2.5,14,5,17,8]}});
- if(!map.getLayer('golem-lijnen-rand'))toevoegen({id:'golem-lijnen-rand',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':'#ffffff','line-width':2}});
- if(!map.getLayer('golem-lijnen'))toevoegen({id:'golem-lijnen',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':['get','kleur'],'line-width':1}});
- if(!map.getLayer('golem-lijn-namen'))toevoegen({id:'golem-lijn-namen',type:'symbol',source:'golem-lijn-namen',minzoom:12.5,layout:{'symbol-placement':'line','symbol-spacing':360,'text-field':['get','label'],'text-font':['Open Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],12.5,10,15,12,17,13],'text-max-angle':30,'text-keep-upright':true,'text-padding':30,'text-allow-overlap':false,'text-ignore-placement':false},paint:{'text-color':['get','kleur'],'text-halo-color':document.documentElement.dataset.theme==='dark'?'#211d19':'#fff8e9','text-halo-width':2,'text-opacity':0.95}});
+ const before=map.getStyle().layers?.find(l=>l.type==='symbol')?.id,rond={'line-join':'round','line-cap':'round'};
+ if(!map.getLayer('golem-net'))map.addLayer({id:'golem-net',type:'line',source:'golem-net',layout:rond,paint:{'line-color':'#000000','line-width':['interpolate',['linear'],['zoom'],11,2.5,14,5,17,8]}},before);
+ if(!map.getLayer('golem-lijnen-rand'))map.addLayer({id:'golem-lijnen-rand',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':'#ffffff','line-width':2}},before);
+ if(!map.getLayer('golem-lijnen'))map.addLayer({id:'golem-lijnen',type:'line',source:'golem-lijnen',layout:rond,paint:{'line-color':['get','kleur'],'line-width':1}},before);
+ if(!map.getLayer('golem-lijn-namen'))map.addLayer({id:'golem-lijn-namen',type:'symbol',source:'golem-lijn-namen',minzoom:12.5,layout:{'symbol-placement':'line','symbol-spacing':360,'text-field':['get','label'],'text-font':['Open Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],12.5,10,15,12,17,13],'text-max-angle':30,'text-keep-upright':true,'text-padding':30,'text-allow-overlap':false,'text-ignore-placement':false},paint:{'text-color':['get','kleur'],'text-halo-color':document.documentElement.dataset.theme==='dark'?'#211d19':'#fff8e9','text-halo-width':2,'text-opacity':0.95}});
  const breed=(f)=>['interpolate',['linear'],['zoom'],11,f(2.5),14,f(5),17,f(8)];
- if(!map.getLayer('golem-melding-gloed'))toevoegen({id:'golem-melding-gloed',type:'line',source:'golem-meldingen',filter:['all',['==',['geometry-type'],'LineString'],['==',['get','vers'],1],['==',['get','soort'],'rood']],layout:rond,paint:{'line-color':MELDING_ROOD,'line-blur':2,'line-width':breed(w=>w*2.4+5),'line-opacity':0.3}});
+ if(!map.getLayer('golem-melding-gloed'))map.addLayer({id:'golem-melding-gloed',type:'line',source:'golem-meldingen',filter:['all',['==',['geometry-type'],'LineString'],['==',['get','vers'],1],['==',['get','soort'],'rood']],layout:rond,paint:{'line-color':MELDING_ROOD,'line-blur':2,'line-width':breed(w=>w*2.4+5),'line-opacity':0.3}},before);
  if(map.getLayer('golem-melding-rand'))map.removeLayer('golem-melding-rand');
- if(!map.getLayer('golem-melding'))toevoegen({id:'golem-melding',type:'line',source:'golem-meldingen',filter:['==',['geometry-type'],'LineString'],layout:rond,paint:{'line-color':['match',['get','soort'],'rood',MELDING_ROOD,'geel','#f5c400','#9097a0'],'line-width':breed(w=>w)}});
- if(!map.getLayer('golem-melding-positie-gloed'))toevoegen({id:'golem-melding-positie-gloed',type:'circle',source:'golem-meldingen',filter:['all',['==',['geometry-type'],'Point'],['==',['get','vers'],1]],paint:{'circle-color':MELDING_ROOD,'circle-radius':14,'circle-opacity':0.3,'circle-blur':0.4}});
- if(!map.getLayer('golem-melding-positie'))toevoegen({id:'golem-melding-positie',type:'circle',source:'golem-meldingen',filter:['==',['geometry-type'],'Point'],paint:{'circle-color':['case',['==',['get','vers'],1],MELDING_ROOD,'#9097a0'],'circle-radius':['interpolate',['linear'],['zoom'],11,4,15,6.5,18,8],'circle-stroke-width':0}});
- if(!map.getLayer('golem-voertuigen'))toevoegen({id:'golem-voertuigen',type:'circle',source:'golem-voertuigen',paint:{'circle-color':['get','kleur'],'circle-radius':['interpolate',['linear'],['zoom'],11,5,15,8,18,10],'circle-stroke-color':'#ffffff','circle-stroke-width':2.5}});
+ if(!map.getLayer('golem-melding'))map.addLayer({id:'golem-melding',type:'line',source:'golem-meldingen',filter:['==',['geometry-type'],'LineString'],layout:rond,paint:{'line-color':['match',['get','soort'],'rood',MELDING_ROOD,'geel','#f5c400','#9097a0'],'line-width':breed(w=>w)}},before);
+ if(!map.getLayer('golem-melding-positie-gloed'))map.addLayer({id:'golem-melding-positie-gloed',type:'circle',source:'golem-meldingen',filter:['all',['==',['geometry-type'],'Point'],['==',['get','vers'],1]],paint:{'circle-color':MELDING_ROOD,'circle-radius':14,'circle-opacity':0.3,'circle-blur':0.4}});
+ if(!map.getLayer('golem-melding-positie'))map.addLayer({id:'golem-melding-positie',type:'circle',source:'golem-meldingen',filter:['==',['geometry-type'],'Point'],paint:{'circle-color':['case',['==',['get','vers'],1],MELDING_ROOD,'#9097a0'],'circle-radius':['interpolate',['linear'],['zoom'],11,4,15,6.5,18,8],'circle-stroke-width':0}});
+ if(!map.getLayer('golem-voertuigen'))map.addLayer({id:'golem-voertuigen',type:'circle',source:'golem-voertuigen',paint:{'circle-color':['get','kleur'],'circle-radius':['interpolate',['linear'],['zoom'],11,5,15,8,18,10],'circle-stroke-color':'#ffffff','circle-stroke-width':2.5}});
  pasLijnStijlToe();
  if(typeof setMapDisplayMode==='function')setMapDisplayMode(mapDisplayMode);
 }
