@@ -606,8 +606,8 @@ function applyOostendeMask(){
   ctx.fillStyle=kleur;
   ctx.fill('evenodd');
 
-  // Laat uitsluitend water door de stadsgrens heen zichtbaar blijven.
-  // Land buiten de grens blijft afgedekt.
+  // Alleen de Noordzee buiten Oostende vrijmaken; havens, kanalen en andere
+  // binnenwateren blijven door het masker afgedekt.
   const waterLayers=(map.getStyle().layers||[]).filter(l=>l.type==='fill'&&l['source-layer']==='water').map(l=>l.id);
   if(!waterLayers.length)return;
   const water=map.queryRenderedFeatures({layers:waterLayers});
@@ -618,6 +618,14 @@ function applyOostendeMask(){
    if(!g||!g.coordinates)continue;
    const polygons=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
    for(const polygon of polygons){
+    const buitenring=polygon[0];
+    if(!Array.isArray(buitenring)||buitenring.length<3)continue;
+    let latSom=0,lonSom=0;
+    for(const coord of buitenring){lonSom+=coord[0];latSom+=coord[1];}
+    const middenLat=latSom/buitenring.length,middenLon=lonSom/buitenring.length;
+    // De Noordzee ligt ten noorden van de kust; sluit water binnen de haven
+    // en landinwaarts expliciet uit.
+    if(middenLat<51.245||middenLon<2.82||middenLon>3.02)continue;
     ctx.beginPath();
     for(const ring of polygon){
      if(!Array.isArray(ring)||ring.length<3)continue;
