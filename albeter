@@ -2323,7 +2323,7 @@ async function handleApi(request, env) {
 
 // Lijntrajecten: gebouwd door .github/workflows/kaartdata.yml en bewaard op de branch "kaartdata".
 const MELDLIMIET_PER_UUR = 20;
-const CONTACT_EMAIL = ""; // vul in, bv. "info@jouwdomein.be" (verplicht volgens de GDPR)
+const CONTACT_EMAIL = "info@degolem.be"; // contactadres voor De Golem
 // ---------- Realtime De Lijn (open data, bron: De Lijn) ----------
 // Sleutels staan als geheime variabelen in Cloudflare: DELIJN_API_KEY (primary) en een tweede sleutel
 // (bv. "API key 2"). Bij een fout (401/403/429) proberen we de volgende sleutel.
