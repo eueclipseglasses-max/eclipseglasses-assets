@@ -1512,10 +1512,42 @@ function renderStopDots(){
  const ctx=stopDotCanvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,box.width,box.height);screenStopDots=[];
  const zoom=clusterZoomLevel;
  if(zoom<10){
-  // Clusters are grouped by fixed geographic cells, not screen pixels.
-  // Panning therefore moves the cluster with the map without changing its membership.
+  // Haltes met dezelfde naam worden eerst samengevoegd op hun geografische middenpunt.
+  // Hun oorspronkelijke leden worden uit de gewone kaartclusters gehouden.
+  const naamKey=s=>String(s.stop_name||'').trim().toLocaleLowerCase('nl-BE').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+  const naamGroepen=new Map(),samengevoegd=new Set();
+  for(const s of mapStops){
+   if(!isInSelectedCity(s.stop_lat,s.stop_lon)||!stopMatchesTransportFilter(s))continue;
+   const red=activeReportStopIds.has(String(s.stop_id));if(onlyReportedStops&&!red)continue;
+   const key=naamKey(s);if(!key)continue;
+   if(!naamGroepen.has(key))naamGroepen.set(key,[]);
+   naamGroepen.get(key).push({stop:s,lng:Number(s.stop_lon),lat:Number(s.stop_lat),red});
+  }
+  for(const leden of naamGroepen.values()){
+   const over=[];
+   for(const d of leden){
+    if(samengevoegd.has(d.stop.stop_id))continue;
+    const groep=[d];samengevoegd.add(d.stop.stop_id);
+    for(const kandidaat of leden){
+     if(samengevoegd.has(kandidaat.stop.stop_id))continue;
+     const dy=(kandidaat.lat-d.lat)*110574,dx=(kandidaat.lng-d.lng)*111320*Math.cos(d.lat*Math.PI/180);
+     if(Math.hypot(dx,dy)<=200){groep.push(kandidaat);samengevoegd.add(kandidaat.stop.stop_id);}
+    }
+    if(groep.length>1){
+     const lng=groep.reduce((a,x)=>a+x.lng,0)/groep.length,lat=groep.reduce((a,x)=>a+x.lat,0)/groep.length,p=map.project([lng,lat]);
+     if(p.x>=-24&&p.y>=-24&&p.x<=box.width+24&&p.y<=box.height+24){
+      const marker=groep.find(x=>x.red)||groep[0],isRed=!!marker.red,vers=isRed&&halteIsVers(marker.stop.stop_id);
+      if(vers)pulsZichtbaar=true;
+      drawStopDot(ctx,p.x,p.y,isRed?halteStraal()+1.8:halteStraal(),isRed?reportMarkerColor(marker.stop.stop_id,marker.stop):stopDotColor(marker.stop,false),isRed?stopReportOpacity(marker.stop.stop_id):1,vers);
+      screenStopDots.push({x:p.x,y:p.y,sameNameGroup:groep.map(x=>x.stop)});
+     }
+    }else samengevoegd.delete(d.stop.stop_id);
+   }
+  }
+  // Clusters blijven geografisch stabiel; samengevoegde haltes tellen niet dubbel mee.
   const cell=0.04*Math.pow(2,9-zoom),groups=new Map();
   for(const s of mapStops){
+   if(samengevoegd.has(s.stop_id))continue;
    if(!isInSelectedCity(s.stop_lat,s.stop_lon)||!stopMatchesTransportFilter(s))continue;
    const red=activeReportStopIds.has(String(s.stop_id));if(onlyReportedStops&&!red)continue;
    const lng=Number(s.stop_lon),lat=Number(s.stop_lat),key=Math.floor(lng/cell)+':'+Math.floor(lat/cell);
