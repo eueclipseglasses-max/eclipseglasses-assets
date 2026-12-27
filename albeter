@@ -594,7 +594,9 @@ function applyOostendeMask(){
  const grens=OOSTENDE_BOUNDARY.map(p=>[p[0],p[1]]);
  if(grens.length&&(grens[0][0]!==grens[grens.length-1][0]||grens[0][1]!==grens[grens.length-1][1]))grens.push([...grens[0]]);
  if(!map.getSource('golem-oostende-mask')){
-  const buiten=[[-180,-85],[180,-85],[180,85],[-180,85],[-180,-85]];
+  // Gebruik een lokale buitenring rond België; een wereldwijde ring
+  // over de antimeridiaan wordt door MapLibre niet betrouwbaar gevuld.
+  const buiten=[[-10,35],[20,35],[20,65],[-10,65],[-10,35]];
   const oppervlakte=ring=>{let a=0;for(let i=0;i<ring.length-1;i++)a+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];return a/2;};
   // GeoJSON: buitenring tegenwijzerzin, binnenring met de klok mee.
   if(oppervlakte(buiten)<0)buiten.reverse();
