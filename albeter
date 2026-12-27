@@ -428,7 +428,7 @@ header{position:fixed;top:14px;left:16px;right:16px;width:auto;height:66px;paddi
   <li>De Golem is een onafhankelijk initiatief en is <strong>niet verbonden aan De Lijn</strong>.</li>
   <li>Respecteer controleurs en chauffeurs: hinder hen niet en fotografeer geen gezichten of andere herkenbare personen.</li>
  </ul>
- <p class="vooraf-klein">Door verder te gaan, ga je akkoord met de <a href="/in-ontwikkeling" target="_blank" rel="noopener">voorwaarden</a> en het <a href="/in-ontwikkeling" target="_blank" rel="noopener">privacybeleid</a>.</p>
+ <p class="vooraf-klein">Door verder te gaan, ga je akkoord met de <a href="/voorwaarden" target="_blank" rel="noopener">voorwaarden</a> en het <a href="/privacy" target="_blank" rel="noopener">privacybeleid</a>.</p>
  <button type="button" id="voorafAkkoord" class="full">Ik begrijp het</button>
 </div></div>
 <!-- Stadselectie verwijderd: De Golem is momenteel uitsluitend beschikbaar voor Oostende. -->
@@ -1643,8 +1643,6 @@ function cookie(name, value, maxAge) {
   return `${name}=${value}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
 }
 
-const ADMIN_EMAILS = new Set(["achilles.vandycke@telenet.be"]);
-
 async function currentUser(request, env) {
   const raw = request.headers.get("Cookie") || "";
   const token = raw.split(";").map(x => x.trim())
@@ -1657,11 +1655,7 @@ async function currentUser(request, env) {
     WHERE sessions.token_hash=? AND sessions.expires_at > ?
   `).bind(tokenHash, new Date().toISOString()).first();
   if (!row) return null;
-  const email = String(row.email || "").trim().toLowerCase();
-  return {
-    ...row,
-    role: ADMIN_EMAILS.has(email) ? "admin" : row.role
-  };
+  return row;
 }
 
 async function createSession(userId, env) {
@@ -1688,6 +1682,14 @@ async function ensureCommunityTables(env) {
   if(!meegestaptKolomKlaar){try{await env.DB.prepare("ALTER TABLE reports ADD COLUMN meegestapt INTEGER NOT NULL DEFAULT 0").run();}catch(e){}meegestaptKolomKlaar=true;}
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS report_photos (report_id TEXT PRIMARY KEY,mime TEXT NOT NULL,data BLOB NOT NULL,created_at TEXT NOT NULL)`).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_community_rate_key_time ON community_rate_limits(rate_key,created_at)").run();
+  // Meldingen blijven maximaal 30 dagen na hun zichtbaarheidstermijn bewaard.
+  const oudeMeldingen = new Date(Date.now()-30*86400000).toISOString();
+  await env.DB.prepare("DELETE FROM community_votes WHERE report_id IN (SELECT id FROM reports WHERE expires_at < ?)").bind(oudeMeldingen).run();
+  await env.DB.prepare("DELETE FROM report_photos WHERE report_id IN (SELECT id FROM reports WHERE expires_at < ?)").bind(oudeMeldingen).run();
+  await env.DB.prepare("DELETE FROM reports WHERE expires_at < ?").bind(oudeMeldingen).run();
+  await env.DB.prepare("DELETE FROM community_votes WHERE created_at < ? OR report_id NOT IN (SELECT id FROM reports)").bind(oudeMeldingen).run();
+  await env.DB.prepare("DELETE FROM report_photos WHERE created_at < ? OR report_id NOT IN (SELECT id FROM reports)").bind(oudeMeldingen).run();
+  await env.DB.prepare("DELETE FROM users WHERE email LIKE 'anonymous+%@degolem.invalid' AND id NOT IN (SELECT user_id FROM reports)").run();
 }
 async function rateLimitCommunity(env,key,limit,windowMs) {
   const now=new Date().toISOString();
@@ -1756,7 +1758,7 @@ async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
-  if(path.startsWith("/api/reports")||path.startsWith("/api/admin")) await ensureCommunityTables(env);
+  if(path.startsWith("/api/reports")||path.startsWith("/api/admin")||path.startsWith("/api/auth")) await ensureCommunityTables(env);
   if(path.startsWith("/api/cities")) await ensureCityTables(env);
 
   if (method !== "GET") {
@@ -1856,6 +1858,9 @@ async function handleApi(request, env) {
     }
 
     const email = body.email.trim().toLowerCase();
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!await rateLimitCommunity(env,"auth-register:"+await hashText(ip),3,3600000))
+      return json({error:"Te veel registratiepogingen. Probeer over een uur opnieuw."},429);
 
     const exists = await env.DB.prepare(
       "SELECT id FROM users WHERE email=?"
@@ -1885,9 +1890,14 @@ async function handleApi(request, env) {
       return json({error:"Controleer je inloggegevens."},400);
     }
 
+    const email = body.email.trim().toLowerCase();
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (!await rateLimitCommunity(env,"auth-login:"+await hashText(ip+"|"+email),8,15*60000))
+      return json({error:"Te veel inlogpogingen. Probeer over 15 minuten opnieuw."},429);
+
     const user = await env.DB.prepare(
       "SELECT id,password_hash FROM users WHERE email=?"
-    ).bind(body.email.trim().toLowerCase()).first();
+    ).bind(email).first();
 
     if (!user) {
       return json({error:"E-mailadres of wachtwoord is onjuist."},401);
@@ -2054,7 +2064,7 @@ async function handleApi(request, env) {
   if (path === "/api/reports" && method === "POST") {
     const user = await currentUser(request,env);
     const ip=request.headers.get("CF-Connecting-IP")||"unknown";
-    // Testfase: ruime limiet per internetverbinding. Verlaag MELDLIMIET_PER_UUR (bv. naar 3) bij de lancering.
+    // Beperk openbare meldingen per internetverbinding om spam te remmen.
     if(user?.role!=="admin" && !await rateLimitCommunity(env,"report:"+await hashText(ip),MELDLIMIET_PER_UUR,3600000))
       return json({error:"Maximum van "+MELDLIMIET_PER_UUR+" meldingen per uur bereikt. Probeer later opnieuw."},429);
     const b = await request.json().catch(()=>null);
@@ -2322,7 +2332,7 @@ async function handleApi(request, env) {
 }
 
 // Lijntrajecten: gebouwd door .github/workflows/kaartdata.yml en bewaard op de branch "kaartdata".
-const MELDLIMIET_PER_UUR = 20;
+const MELDLIMIET_PER_UUR = 3;
 const CONTACT_EMAIL = "info@degolem.be"; // contactadres voor De Golem
 // ---------- Realtime De Lijn (open data, bron: De Lijn) ----------
 // Sleutels staan als geheime variabelen in Cloudflare: DELIJN_API_KEY (primary) en een tweede sleutel
@@ -2472,15 +2482,15 @@ export default {
           '<h2>9. Toepasselijk recht</h2><p>Op deze voorwaarden is het Belgische recht van toepassing.</p>'+
           '<h2>10. Contact</h2><p>Via '+contact+'.</p>'],
         "/privacy":["Privacy",
-          '<p><em>Laatst bijgewerkt: 21 november 2026.</em></p>'+
-          '<h2>Wie is verantwoordelijk?</h2><p>De verantwoordelijke voor De Golem. Contact: '+contact+'.</p>'+
+          '<p><em>Laatst bijgewerkt: 27 december 2026.</em></p>'+
+          '<h2>Wie is verantwoordelijk?</h2><p>De Golem wordt beheerd door de initiatiefnemer. Voor privacyverzoeken en vragen kun je contact opnemen via '+contact+'. De volledige identiteit en het adres van de verwerkingsverantwoordelijke moeten hier nog worden vermeld.</p>'+
           '<h2>Welke gegevens en waarom?</h2><ul>'+
-          '<li><strong>Je melding</strong>: lijn, halte, tijdstip en of de controle meerijdt. Om de dienst te laten werken (gerechtvaardigd belang).</li>'+
-          '<li><strong>Een gehashte code van je internetverbinding</strong> (geen leesbaar IP-adres), om misbruik te voorkomen en het aantal meldingen te beperken. Deze limietgegevens worden na 24 uur gewist.</li>'+
+          '<li><strong>Je melding</strong>: lijn, halte, tijdstip en of de controle meerijdt. Meldingen blijven maximaal 1 uur zichtbaar en worden daarna nog maximaal 30 dagen bewaard voor controle op misbruik en opvolging van meldingen.</li>'+
+          '<li><strong>Een gehashte code van je internetverbinding</strong> (geen leesbaar IP-adres), om misbruik te voorkomen en het aantal meldingen te beperken. De tijdelijke limietregistraties worden na maximaal 24 uur gewist. Bij anonieme meldingen wordt een gepseudonimiseerde code gebruikt om de melding aan een technisch account te koppelen; die koppeling verdwijnt wanneer de bijbehorende meldingen zijn verwijderd.</li>'+
           '<li><strong>Je locatie (optioneel)</strong>: alleen als je zelf op "Ik sta hier nu" of de locatieknop tikt. We vergelijken je positie met de halte en bewaren je coördinaten niet.</li>'+
           '<li><strong>Een foto (optioneel)</strong>: in je toestel verkleind, waarbij verborgen gegevens zoals de GPS-locatie van de foto verwijderd worden. Foto\'s worden na 30 dagen gewist.</li>'+
           '<li><strong>Een account (optioneel)</strong>: e-mailadres en een versleuteld wachtwoord, plus een sessiecookie zodat je ingelogd blijft.</li></ul>'+
-          '<h2>Hoe lang?</h2><p>Een melding is hoogstens 1 uur zichtbaar op de kaart. Daarna bewaren we ze enkel voor statistiek en misbruikpreventie, zonder je naam. Foto\'s worden na 30 dagen gewist en limietgegevens na 24 uur.</p>'+
+          '<h2>Hoe lang?</h2><p>Een melding is maximaal 1 uur zichtbaar. De melding, de bijbehorende stemmen en eventuele koppeling met een account worden uiterlijk 30 dagen na het verstrijken van de zichtbaarheidstermijn verwijderd. Foto\'s worden uiterlijk 30 dagen na upload verwijderd. Limietregistraties voor misbruikpreventie worden na maximaal 24 uur verwijderd. Opgeschoonde gegevens worden automatisch verwijderd bij een volgend API-verzoek.</p>'+
           '<h2>Websitebezoek en statistieken</h2><p>We registreren paginaweergaven, een willekeurige bezoekerscode, sessies, bezochte pagina’s, verwijzende website, type toestel, browser en besturingssysteem. Cloudflare levert een globale locatie op basis van je internetverbinding (zoals land en stad); we vragen hiervoor geen GPS-locatie. We slaan geen IP-adressen op. De bezoekerscode is gehasht opgeslagen en wordt via een eerste-partijcookie maximaal 1 jaar gebruikt om unieke en terugkerende bezoekers te tellen. Statistische gebeurtenissen worden maximaal 400 dagen bewaard. Deze gegevens worden uitsluitend gebruikt om het gebruik en de werking van De Golem te begrijpen en te verbeteren.</p><h2>Met wie delen we gegevens?</h2><p>We verkopen niets en gebruiken geen advertentiecookies. De site draait bij Cloudflare. Je browser laadt kaarttegels bij OpenFreeMap, dat daarbij je IP-adres ziet.</p>'+
           '<h2>Op je toestel</h2><p>In de lokale opslag van je browser bewaren we je gekozen stad, je thema (licht/donker) en dat je de melding bij het openen gelezen hebt. Als je inlogt, gebruiken we één sessiecookie.</p>'+
           '<h2>Je rechten</h2><p>Je kunt inzage, verbetering of verwijdering van je gegevens vragen en je verzetten tegen de verwerking, via '+contact+'. Je kunt ook klacht indienen bij de <a href="https://www.gegevensbeschermingsautoriteit.be/" rel="noopener">Gegevensbeschermingsautoriteit</a>.</p>'],
