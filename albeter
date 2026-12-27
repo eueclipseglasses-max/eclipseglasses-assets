@@ -648,58 +648,57 @@ function applyOostendeMask(){
   }
   ctx.restore();
 
-  // Teken de lijnstukken buiten Oostende nog maximaal 200 meter door.
-  // Het evenodd-clipgebied is de buitenkant van de gemeentegrens.
-  const lijnLayer=map.getLayer('golem-lijnen')?'golem-lijnen':null;
-  if(lijnLayer){
-   const features=map.queryRenderedFeatures({layers:[lijnLayer]});
-   if(features.length){
-    const boundary=OOSTENDE_BOUNDARY;
-    const rad=Math.PI/180,refLat=51.22, mx=111320*Math.cos(refLat*rad),my=110574;
-    const afstandTotGrens=(lon,lat)=>{
-     let best=Infinity;
-     for(let i=0;i<boundary.length;i++){
-      const a=boundary[i],b=boundary[(i+1)%boundary.length];
-      const ax=(a[0]-lon)*mx,ay=(a[1]-lat)*my,bx=(b[0]-lon)*mx,by=(b[1]-lat)*my;
-      const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));
-      best=Math.min(best,Math.hypot(ax+t*dx,ay+t*dy));
-     }
-     return best;
-    };
-    const buiten=(lon,lat)=>!pointInOostendeBoundary(lat,lon)&&afstandTotGrens(lon,lat)<=200;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0,0,box.width,box.height);
-    boundary.forEach((coord,index)=>{
-     const p=map.project(coord);
-     if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-    });
-    ctx.closePath();
-    ctx.clip('evenodd');
-    for(const feature of features){
-     const g=feature.geometry;
-     if(!g||g.type!=='LineString'||!Array.isArray(g.coordinates)||g.coordinates.length<2)continue;
-     ctx.beginPath();
-     let open=false;
-     for(let i=1;i<g.coordinates.length;i++){
-      const a=g.coordinates[i-1],b=g.coordinates[i];
-      const meters=Math.hypot((b[0]-a[0])*mx,(b[1]-a[1])*my);
-      const steps=Math.max(1,Math.ceil(meters/20));
+  // Teken ook het gewone lijnennet buiten de grens door. Gebruik de
+  // GeoJSON-bronnen zelf: queryRenderedFeatures mist soms stukken die door
+  // de gemeentegrensmaskering of tile-randen niet als gerenderd terugkomen.
+  const bronLijnen=[];
+  for(const id of ['golem-net','golem-lijnen']){
+   if(!map.getSource(id))continue;
+   try{bronLijnen.push(...map.querySourceFeatures(id));}catch(e){}
+  }
+  if(bronLijnen.length){
+   const boundary=OOSTENDE_BOUNDARY;
+   const rad=Math.PI/180,refLat=51.22,mx=111320*Math.cos(refLat*rad),my=110574;
+   const afstandTotGrens=(lon,lat)=>{
+    let best=Infinity;
+    for(let i=0;i<boundary.length;i++){
+     const a=boundary[i],b=boundary[(i+1)%boundary.length];
+     const ax=(a[0]-lon)*mx,ay=(a[1]-lat)*my,bx=(b[0]-lon)*mx,by=(b[1]-lat)*my;
+     const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));
+     best=Math.min(best,Math.hypot(ax+t*dx,ay+t*dy));
+    }
+    return best;
+   };
+   const buiten=(lon,lat)=>!pointInOostendeBoundary(lat,lon)&&afstandTotGrens(lon,lat)<=200;
+   ctx.save();
+   ctx.beginPath();ctx.rect(0,0,box.width,box.height);
+   boundary.forEach((coord,index)=>{const p=map.project(coord);if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});
+   ctx.closePath();ctx.clip('evenodd');
+   const getColor=f=>f.properties?.kleur||f.properties?.risicoKleur||'#77716A';
+   for(const feature of bronLijnen){
+    const g=feature.geometry;
+    if(!g||!['LineString','MultiLineString'].includes(g.type))continue;
+    const paths=g.type==='LineString'?[g.coordinates]:g.coordinates;
+    for(const coords of paths){
+     if(!Array.isArray(coords)||coords.length<2)continue;
+     ctx.beginPath();let open=false;
+     for(let i=1;i<coords.length;i++){
+      const p0=coords[i-1],p1=coords[i];
+      const meters=Math.hypot((p1[0]-p0[0])*mx,(p1[1]-p0[1])*my),steps=Math.max(1,Math.ceil(meters/15));
       for(let j=0;j<=steps;j++){
-       const t=j/steps,lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
+       const t=j/steps,lon=p0[0]+(p1[0]-p0[0])*t,lat=p0[1]+(p1[1]-p0[1])*t;
        if(!buiten(lon,lat)){open=false;continue;}
        const p=map.project([lon,lat]);
        if(!open){ctx.moveTo(p.x,p.y);open=true;}else ctx.lineTo(p.x,p.y);
       }
-      if(!buiten(b[0],b[1]))open=false;
+      if(!buiten(p1[0],p1[1]))open=false;
      }
-     ctx.strokeStyle=feature.properties?.kleur||'#77716A';
-     ctx.lineCap='round';ctx.lineJoin='round';
-     ctx.lineWidth=Math.max(2,Math.min(5,2+(Number(feature.properties?.n)||1)*0.35));
+     ctx.strokeStyle=getColor(feature);ctx.lineCap='round';ctx.lineJoin='round';
+     ctx.lineWidth=feature.source==='golem-net'?2.5:Math.max(2,Math.min(5,2+(Number(feature.properties?.n)||1)*0.35));
      ctx.stroke();
     }
-    ctx.restore();
    }
+   ctx.restore();
   }
 }
 function applyMapTone(){
