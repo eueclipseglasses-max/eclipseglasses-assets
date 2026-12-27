@@ -648,43 +648,54 @@ function applyOostendeMask(){
   }
   ctx.restore();
 
-  // Laat de vervoerslijnen ongeveer 200 meter voorbij de gemeentegrens
-  // zichtbaar doorlopen. Alleen de lijn zelf wordt getekend; de kaart buiten
-  // Oostende blijft door het masker verborgen.
+  // Teken de lijnstukken buiten Oostende nog maximaal 200 meter door.
+  // Het evenodd-clipgebied is de buitenkant van de gemeentegrens.
   const lijnLayer=map.getLayer('golem-lijnen')?'golem-lijnen':null;
   if(lijnLayer){
    const features=map.queryRenderedFeatures({layers:[lijnLayer]});
    if(features.length){
-    const middenLat=51.22;
-    const metersPerPixel=156543.03392*Math.cos(middenLat*Math.PI/180)/Math.pow(2,map.getZoom());
-    const grensBand=Math.max(1,400/metersPerPixel);
+    const boundary=OOSTENDE_BOUNDARY;
+    const rad=Math.PI/180,refLat=51.22, mx=111320*Math.cos(refLat*rad),my=110574;
+    const afstandTotGrens=(lon,lat)=>{
+     let best=Infinity;
+     for(let i=0;i<boundary.length;i++){
+      const a=boundary[i],b=boundary[(i+1)%boundary.length];
+      const ax=(a[0]-lon)*mx,ay=(a[1]-lat)*my,bx=(b[0]-lon)*mx,by=(b[1]-lat)*my;
+      const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));
+      best=Math.min(best,Math.hypot(ax+t*dx,ay+t*dy));
+     }
+     return best;
+    };
+    const buiten=(lon,lat)=>!pointInOostendeBoundary(lat,lon)&&afstandTotGrens(lon,lat)<=200;
     ctx.save();
     ctx.beginPath();
-    OOSTENDE_BOUNDARY.forEach((coord,index)=>{
+    ctx.rect(0,0,box.width,box.height);
+    boundary.forEach((coord,index)=>{
      const p=map.project(coord);
      if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
     });
     ctx.closePath();
-    ctx.lineWidth=grensBand;
-    ctx.strokeStyle='#000';
-    ctx.stroke();
-    ctx.clip();
+    ctx.clip('evenodd');
     for(const feature of features){
      const g=feature.geometry;
-     if(!g||g.type!=='LineString'||!g.coordinates)continue;
-     const coords=g.coordinates;
-     if(coords.length<2)continue;
+     if(!g||g.type!=='LineString'||!Array.isArray(g.coordinates)||g.coordinates.length<2)continue;
      ctx.beginPath();
-     coords.forEach((coord,index)=>{
-      const p=map.project(coord);
-      if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-     });
-     const kleur=feature.properties?.kleur||'#77716A';
-     const bundel=Math.max(1,Number(feature.properties?.n)||1);
-     ctx.strokeStyle=kleur;
-     ctx.lineCap='round';
-     ctx.lineJoin='round';
-     ctx.lineWidth=Math.max(1,Math.min(5,2+bundel*0.35));
+     let open=false;
+     for(let i=1;i<g.coordinates.length;i++){
+      const a=g.coordinates[i-1],b=g.coordinates[i];
+      const meters=Math.hypot((b[0]-a[0])*mx,(b[1]-a[1])*my);
+      const steps=Math.max(1,Math.ceil(meters/20));
+      for(let j=0;j<=steps;j++){
+       const t=j/steps,lon=a[0]+(b[0]-a[0])*t,lat=a[1]+(b[1]-a[1])*t;
+       if(!buiten(lon,lat)){open=false;continue;}
+       const p=map.project([lon,lat]);
+       if(!open){ctx.moveTo(p.x,p.y);open=true;}else ctx.lineTo(p.x,p.y);
+      }
+      if(!buiten(b[0],b[1]))open=false;
+     }
+     ctx.strokeStyle=feature.properties?.kleur||'#77716A';
+     ctx.lineCap='round';ctx.lineJoin='round';
+     ctx.lineWidth=Math.max(2,Math.min(5,2+(Number(feature.properties?.n)||1)*0.35));
      ctx.stroke();
     }
     ctx.restore();
