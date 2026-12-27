@@ -648,6 +648,33 @@ function applyOostendeMask(){
   }
   ctx.restore();
 
+  // Teken het grijze busnet boven de afdeklaag: de maskercanvas ligt
+  // boven MapLibre en zou anders deze lijnen volledig verbergen.
+  if(map.getLayer('golem-net')){
+   const lijnen=map.queryRenderedFeatures({layers:['golem-net']});
+   const zoom=map.getZoom();
+   ctx.save();
+   ctx.strokeStyle=document.documentElement.dataset.theme==='dark'?'#45413D':'#77716A';
+   ctx.globalAlpha=0.96;
+   ctx.lineWidth=zoom<14?2.5+(zoom-11)*0.83:5+(zoom-14)*1;
+   ctx.lineJoin='round';
+   ctx.lineCap='round';
+   for(const feature of lijnen){
+    const g=feature.geometry;
+    if(!g||!g.coordinates)continue;
+    const delen=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
+    for(const deel of delen){
+     if(!deel||deel.length<2)continue;
+     ctx.beginPath();
+     deel.forEach((coord,index)=>{
+      const p=map.project(coord);
+      if(index===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+     });
+     ctx.stroke();
+    }
+   }
+   ctx.restore();
+  }
 
 }
 function applyMapTone(){
