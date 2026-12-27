@@ -653,7 +653,7 @@ $('authForm').addEventListener('submit',async e=>{
   await startApp();
  }catch(err){$('authMessage').textContent=err.message;}
 });
-async function logout(){if(!window.confirm('Wil je uitloggen bij De Golem?'))return;const knop=$('mapLoginButton');if(knop)knop.disabled=true;try{await api('/api/auth/logout',{method:'POST',body:'{}'});}catch(error){console.warn('Uitloggen:',error);}finally{if(knop)knop.disabled=false;}await startPublicApp();window.alert('Je bent uitgelogd.');}
+async function logout(){if(!window.confirm('Wil je uitloggen bij De Golem?'))return;const knop=$('mapLoginButton');if(knop)knop.disabled=true;try{await api('/api/auth/logout',{method:'POST',body:'{}'});gebruikerIngelogd=false;await startPublicApp();window.alert('Je bent uitgelogd.');}catch(error){window.alert('Uitloggen is niet gelukt: '+error.message);}finally{if(knop)knop.disabled=false;}}
 function authAction(){if(gebruikerIngelogd)logout();else openAuth();}
 function openAuth(){$('appScreen').classList.add('hidden');$('authScreen').classList.remove('hidden');$('authButton')?.classList.add('hidden');setMode('login');}
 function showPublicDashboard(){startPublicApp();}
