@@ -1618,6 +1618,27 @@ function renderStopDots(){
    screenStopDots.push({x:p.x,y:p.y,sameNameGroup:group.map(d=>d.stop)});
   }
 
+  // Haltenamen op dezelfde canvaslaag tekenen als de stippen.
+  // De kaartlabels zelf liggen onder stopDotCanvas en zijn daardoor niet zichtbaar.
+  if(map.getZoom()>=15.5){
+   const donker=document.documentElement.dataset.theme==='dark';
+   ctx.save();
+   ctx.font='11px Arial';
+   ctx.textAlign='left';
+   ctx.textBaseline='middle';
+   ctx.lineJoin='round';
+   ctx.lineWidth=3.5;
+   ctx.strokeStyle=donker?'#211d19':'#fff8e9';
+   ctx.fillStyle=donker?'#f5d5a8':'#3c2c20';
+   for(const dot of screenStopDots){
+    const stop=dot.stop||(dot.sameNameGroup&&dot.sameNameGroup[0]);
+    const name=String(stop?.stop_name||'').trim();
+    if(!name)continue;
+    ctx.strokeText(name,dot.x+9,dot.y-1,170);
+    ctx.fillText(name,dot.x+9,dot.y-1,170);
+   }
+   ctx.restore();
+  }
  }
 }
 function drawStopDot(ctx,x,y,r,color,opacity=1,puls=false){
