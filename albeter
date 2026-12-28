@@ -960,7 +960,7 @@ function zorgVoorHalteNamen(){
  if(!map||!map.isStyleLoaded())return;
  if(!map.getSource('golem-halte-namen'))map.addSource('golem-halte-namen',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  if(!map.getLayer('golem-halte-namen')){
-  map.addLayer({id:'golem-halte-namen',type:'symbol',source:'golem-halte-namen',minzoom:99,
+  map.addLayer({id:'golem-halte-namen',type:'symbol',source:'golem-halte-namen',minzoom:15.5,
    layout:{'text-field':['get','name'],'text-font':['Open Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],12,10,15,12.5,17,14],'text-max-width':9,'text-line-height':1.1,'text-variable-anchor':['top','bottom','left','right'],'text-radial-offset':0.65,'text-justify':'auto','text-padding':3,'symbol-sort-key':['case',['get','reported'],0,1],'text-allow-overlap':false,'text-ignore-placement':false},
    paint:{'text-color':['case',['get','reported'],'#e53935',document.documentElement.dataset.theme==='dark'?'#f5d5a8':'#3c2c20'],'text-halo-color':document.documentElement.dataset.theme==='dark'?'#211d19':'#fff8e9','text-halo-width':1.5,'text-opacity':['get','opacity']}
   });
@@ -1510,7 +1510,7 @@ function renderStopDots(){
  const box=$('map').getBoundingClientRect(),dpr=window.devicePixelRatio||1;
  stopDotCanvas.width=Math.round(box.width*dpr);stopDotCanvas.height=Math.round(box.height*dpr);
  const ctx=stopDotCanvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,box.width,box.height);screenStopDots=[];
- const zoom=map.getZoom();
+ const zoom=clusterZoomLevel;
  if(zoom<10){
   // Haltes met dezelfde naam worden eerst samengevoegd op hun geografische middenpunt.
   // Hun oorspronkelijke leden worden uit de gewone kaartclusters gehouden.
@@ -1618,28 +1618,6 @@ function renderStopDots(){
    screenStopDots.push({x:p.x,y:p.y,sameNameGroup:group.map(d=>d.stop)});
   }
 
- // Houd haltebenamingen op dezelfde canvaslaag als de stippen: de kaartstijl
- // kan deze tekst daardoor niet verbergen. Toon ze pas bij afzonderlijke haltes.
- if(zoom>=15.5){
-  const donker=document.documentElement.dataset.theme==='dark',fontSize=Math.min(13,10+(zoom-15.5)*0.8);
-  ctx.save();ctx.font=fontSize+'px Arial';ctx.textBaseline='middle';ctx.textAlign='left';
-  const bezet=[];
-  const labels=screenStopDots.filter(d=>d.stop&&String(d.stop.stop_name||'').trim()).sort((a,b)=>String(a.stop.stop_name).length-String(b.stop.stop_name).length);
-  for(const dot of labels){
-   const naam=String(dot.stop.stop_name).trim(),w=ctx.measureText(naam).width+8,h=17,r=halteStraal()+5;
-   const opties=[{x:dot.x+r,y:dot.y-h/2},{x:dot.x-r-w,y:dot.y-h/2},{x:dot.x-w/2,y:dot.y-r-h},{x:dot.x-w/2,y:dot.y+r}];
-   let gekozen=null;
-   for(const o of opties){
-    const x1=o.x-3,x2=o.x+w+3,y1=o.y-2,y2=o.y+h+2;
-    if(x1<2||y1<2||x2>box.width-2||y2>box.height-2)continue;
-    if(bezet.some(b=>x1<b.x2&&x2>b.x1&&y1<b.y2&&y2>b.y1))continue;
-    gekozen={...o,x1,x2,y1,y2};break;
-   }
-   if(!gekozen)continue;
-   bezet.push(gekozen);ctx.lineJoin='round';ctx.lineWidth=3.5;ctx.strokeStyle=donker?'#211d19':'#fff8e9';ctx.strokeText(naam,gekozen.x,gekozen.y+h/2);
-   ctx.fillStyle=donker?'#f5d5a8':'#3c2c20';ctx.fillText(naam,gekozen.x,gekozen.y+h/2);
-  }
-  ctx.restore();
  }
 }
 function drawStopDot(ctx,x,y,r,color,opacity=1,puls=false){
