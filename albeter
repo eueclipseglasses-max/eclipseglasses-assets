@@ -588,40 +588,28 @@ function kaartKleuren(){
 // De stadsafdekking wordt als gewone MapLibre-laag getekend.
 // Daardoor bewegen en zoomen de afdekking en de lijnen in exact dezelfde rendercyclus.
 function applyOostendeMask(){
- if(!map||selectedCity!=='oostende'||oostendeMaskFrame)return;
- oostendeMaskFrame=requestAnimationFrame(()=>{
-  oostendeMaskFrame=0;
-  if(!map||selectedCity!=='oostende')return;
-  try{
-   if(map.getLayer('golem-oostende-grens'))map.removeLayer('golem-oostende-grens');
-   if(map.getLayer('golem-oostende-mask'))map.removeLayer('golem-oostende-mask');
-   if(map.getSource('golem-oostende-grens'))map.removeSource('golem-oostende-grens');
-   if(map.getSource('golem-oostende-mask'))map.removeSource('golem-oostende-mask');
-  }catch(e){console.warn('Oude stadsafdekking opruimen:',e);}
-  if(!oostendeMaskCanvas){
-   oostendeMaskCanvas=document.createElement('canvas');
-   oostendeMaskCanvas.className='oostende-mask-overlay';
-   oostendeMaskCanvas.setAttribute('aria-hidden','true');
-   $('map').appendChild(oostendeMaskCanvas);
-  }
-  const box=$('map').getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1);
-  if(!box.width||!box.height)return;
-  const w=Math.round(box.width),h=Math.round(box.height);
-  if(oostendeMaskCanvas.width!==Math.round(w*dpr)||oostendeMaskCanvas.height!==Math.round(h*dpr)){
-   oostendeMaskCanvas.width=Math.round(w*dpr);oostendeMaskCanvas.height=Math.round(h*dpr);
-  }
-  const ctx=oostendeMaskCanvas.getContext('2d');
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
-  const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
-  ctx.beginPath();ctx.rect(0,0,w,h);
-  for(let i=0;i<OOSTENDE_BOUNDARY.length;i++){
-   const p=map.project(OOSTENDE_BOUNDARY[i]);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
-  }
-  ctx.closePath();ctx.fillStyle=kleur;ctx.fill('evenodd');
-  ctx.beginPath();
-  OOSTENDE_BOUNDARY.forEach((coord,i)=>{const p=map.project(coord);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);});
-  ctx.closePath();ctx.strokeStyle=document.documentElement.dataset.theme==='dark'?'#b8aa91':'#766b5d';ctx.lineWidth=2;ctx.stroke();
- });
+ if(!map||selectedCity!=='oostende')return;
+ if(!oostendeMaskCanvas){
+  oostendeMaskCanvas=document.createElement('canvas');
+  oostendeMaskCanvas.className='oostende-mask-overlay';
+  oostendeMaskCanvas.setAttribute('aria-hidden','true');
+  $('map').appendChild(oostendeMaskCanvas);
+ }
+ const box=$('map').getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1);
+ if(!box.width||!box.height)return;
+ const w=Math.round(box.width),h=Math.round(box.height),pixelW=Math.round(w*dpr),pixelH=Math.round(h*dpr);
+ if(oostendeMaskCanvas.width!==pixelW||oostendeMaskCanvas.height!==pixelH){
+  oostendeMaskCanvas.width=pixelW;oostendeMaskCanvas.height=pixelH;
+ }
+ const ctx=oostendeMaskCanvas.getContext('2d');
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ const kleur=getComputedStyle(document.documentElement).getPropertyValue('--map-bg').trim()||'#ead9bb';
+ ctx.beginPath();ctx.rect(0,0,w,h);
+ for(let i=0;i<OOSTENDE_BOUNDARY.length;i++){
+  const p=map.project(OOSTENDE_BOUNDARY[i]);if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+ }
+ ctx.closePath();ctx.fillStyle=kleur;ctx.fill('evenodd');
+ ctx.strokeStyle=document.documentElement.dataset.theme==='dark'?'#b8aa91':'#766b5d';ctx.lineWidth=2;ctx.stroke();
 }
 function applyMapTone(){
  if(!map)return;
@@ -741,7 +729,11 @@ function initMap(){
  oostendeMaskCanvas=document.createElement('canvas');oostendeMaskCanvas.className='oostende-mask-overlay';oostendeMaskCanvas.setAttribute('aria-hidden','true');$('map').appendChild(oostendeMaskCanvas);
  stopDotCanvas=document.createElement('canvas');stopDotCanvas.className='stop-dot-overlay';stopDotCanvas.setAttribute('aria-hidden','true');$('map').appendChild(stopDotCanvas);
  map.on('load',()=>{$('mapLoading')?.remove();clusterZoomLevel=Math.floor(map.getZoom());loadMapStops().catch(err=>showMapError(err.error||err));});map.on('style.load',()=>{stijlKlaar=true;kaartKleuren();zorgVoorHalteNamen();syncStopNameLayer();addRouteLinesToMap();verbergKaartLabels();applyMapTone();applyOostendeMask();drawStopDots();});map.on('error',e=>{if(!map.loaded())showMapError(e.error||e);});
- map.on('move',()=>{applyOostendeMask();drawStopDots();updateStopSearchOptions();});map.on('resize',()=>{applyOostendeMask();drawStopDots();updateStopSearchOptions();});
+ // Teken de overlays in dezelfde rendercyclus als de kaart, zodat ze niet achterlopen.
+ map.on('render',()=>{applyOostendeMask();drawStopDots();});
+ map.on('moveend',()=>{updateStopSearchOptions();});
+ map.on('resize',()=>{applyOostendeMask();drawStopDots();});
+ map.on('zoom',()=>{clusterZoomLevel=Math.floor(map.getZoom());});
  map.on('zoomend',()=>{clusterZoomLevel=Math.floor(map.getZoom());drawStopDots();updateStopSearchOptions();});
  const coordinateDisplay=document.createElement('button');coordinateDisplay.type='button';coordinateDisplay.id='mapCoordinates';coordinateDisplay.textContent='Klik op de kaart om coördinaten te zien';coordinateDisplay.title='Klik om de coördinaten te kopiëren';coordinateDisplay.setAttribute('aria-label','Klik op de kaart om coördinaten te zien; klik hier om ze te kopiëren');coordinateDisplay.style.cssText='position:absolute;top:66px;left:50%;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 24px);padding:7px 10px;border:1px solid #d5d5d5;border-radius:6px;background:rgba(255,255,255,.97);color:#1b1715;font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;text-align:center';$('map').appendChild(coordinateDisplay);
  let laatsteCoordinaten='';
@@ -1501,14 +1493,14 @@ function zetHaltePuls(){
  else if(!nodig&&haltePulsTimer){clearInterval(haltePulsTimer);haltePulsTimer=0;}
 }
 function drawStopDots(){
- if(stopDotsFrame)return;
- stopDotsFrame=requestAnimationFrame(()=>{stopDotsFrame=0;renderStopDots();});
+ renderStopDots();
 }
 function renderStopDots(){
  pulsZichtbaar=false;
  if(!map||!stopDotCanvas||!mapStops.length)return;
  const box=$('map').getBoundingClientRect(),dpr=window.devicePixelRatio||1;
- stopDotCanvas.width=Math.round(box.width*dpr);stopDotCanvas.height=Math.round(box.height*dpr);
+ const pixelW=Math.round(box.width*dpr),pixelH=Math.round(box.height*dpr);
+ if(stopDotCanvas.width!==pixelW||stopDotCanvas.height!==pixelH){stopDotCanvas.width=pixelW;stopDotCanvas.height=pixelH;}
  const ctx=stopDotCanvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,box.width,box.height);screenStopDots=[];
  const zoom=clusterZoomLevel;
  if(zoom<10){
